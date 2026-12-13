@@ -1,10 +1,17 @@
 # Changelog
 
+## 2.6.1 (12.12.2026)
+
+### Fixed
+
+- Controling the backlight via `hidraw` (`i2c` stays as a fallback) (credits @dmytrogajewski)
+- Dropped-input recovery (credits @dmytrogajewski)
+
 ## 2.6.0 (11.10.2026)
 
 ### Feature
 
-- Added controling the backlight via `hidraw` (I2C stays as a fallback) (credits @lordyoyi, @ldrahnik)
+- Added controling the backlight via `hidraw` (`i2c` stays as a fallback) (credits @lordyoyi, @ldrahnik)
 
 ### Fixed
 

@@ -184,7 +184,8 @@ class CalibrationSession:
 
     STEPS = ("ring", "center")
     MIN_POINTS = 24
-    MIN_COVERAGE = 270.0
+    # A circle fitted to part of a ring puts its centre off by millimetres.
+    MIN_COVERAGE = 330.0
     MAX_RELATIVE_RMS = 0.08
     TIMEOUT_SECONDS = 120.0
 
@@ -248,6 +249,10 @@ class CalibrationSession:
                 self.error = "not_center"
                 return
         self.error = ""
+        if self.step == "ring":
+            # The finger wanders around the edge it follows; the dial has to
+            # hold touches on either side of that path, not only its mean.
+            radius += 2 * rms
         self.circles[self.step] = (cx, cy, radius)
         self.step_index += 1
         self.done = self.step_index >= len(self.STEPS)

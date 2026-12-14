@@ -90,7 +90,9 @@ class DriverCalibrationTests(unittest.TestCase):
         self.assertTrue(self.status()["done"])
         self.assertLessEqual(abs(result["circle_center_x"] - RING[0]), 2)
         self.assertLessEqual(abs(result["circle_center_y"] - RING[1]), 2)
-        self.assertLessEqual(abs(result["circle_diameter"] - 2 * RING[2]), 4)
+        # The dial reaches past the traced edge by the hand's wobble (up to 6 units here).
+        self.assertGreaterEqual(result["circle_diameter"], 2 * RING[2] + 8)
+        self.assertLessEqual(result["circle_diameter"], 2 * RING[2] + 16)
         self.assertLessEqual(abs(result["center_button_diameter"] - 2 * CENTER[2]), 4)
         self.namespace["process_touch_frame"].assert_not_called()
         # Finished: touches are gestures again.

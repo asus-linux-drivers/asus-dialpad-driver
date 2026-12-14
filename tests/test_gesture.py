@@ -130,6 +130,26 @@ class CalibrationTests(unittest.TestCase):
                                             "circle_diameter": 919, "center_button_diameter": 364})
         self.assertEqual(session.state()["message"], "finished")
 
+    def test_ring_needs_the_whole_circle_and_covers_the_finger_wander(self):
+        session = CalibrationSession(now=0)
+        # Five sixths of the ring: on hardware such a trace put the centre 1.3 mm off.
+        for x, y in circle(CX, CY, RADIUS, sweep=300):
+            session.add_point(x, y)
+        session.finish_stroke()
+        self.assertEqual((session.step, session.error), ("ring", "partial"))
+        # A finger following the edge wanders 15 units either side of it.
+        for index, (x, y) in enumerate(circle(CX, CY, 400)):
+            wander = 15 if index % 2 else -15
+            angle = math.atan2(y - CY, x - CX)
+            session.add_point(x + wander * math.cos(angle), y + wander * math.sin(angle))
+        session.finish_stroke()
+        self.assertEqual((session.step, session.error), ("center", ""))
+        cx, cy, radius = session.circles["ring"]
+        self.assertAlmostEqual(cx, CX, delta=1)
+        self.assertAlmostEqual(cy, CY, delta=1)
+        self.assertGreaterEqual(radius, 415, "touches on the outer side of the traced path stay on the dial")
+        self.assertLess(radius, 440)
+
     def test_short_or_wobbly_strokes_are_rejected(self):
         session = CalibrationSession(now=0)
         for x, y in circle(CX, CY, RADIUS, count=10):

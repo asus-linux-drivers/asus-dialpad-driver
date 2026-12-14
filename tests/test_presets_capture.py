@@ -187,6 +187,12 @@ class LinuxInputTests(unittest.TestCase):
         self.assertEqual(suggest_layout("Unknown laptop", devices, "", table), "zenbookpro14")
         self.assertIsNone(suggest_layout("Unknown laptop", "", "", table))
         self.assertIsNone(suggest_layout("Unknown", devices, "", "093A,3014,ASCP,none,Unknown,4\n"))
+        # A layout measured for this touchpad replaces the one its laptop shares with other touchpads.
+        measured = {"proartp16", "proartp16-3014", "zenbookpro14-0234"}
+        self.assertEqual(suggest_layout(product, devices, "", table, measured), "proartp16-3014")
+        self.assertEqual(suggest_layout("Unknown laptop", devices, "", table, measured), "zenbookpro14")
+        other = 'N: Name="ASCF1A00:00 2808:0234 Touchpad"\n'
+        self.assertEqual(suggest_layout(product, other, "", table, measured), "proartp16")
 
     def test_keyboard_reader_reads_key_events_without_grabbing(self):
         class Event:

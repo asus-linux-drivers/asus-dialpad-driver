@@ -164,18 +164,29 @@ class KeyboardReader:
         self._open.clear()
 
 
-def suggest_layout(product_name: str, devices: str, laptops: str = "", touchpads_csv: str = "") -> str | None:
+def suggest_layout(product_name: str, devices: str, laptops: str = "", touchpads_csv: str = "",
+                   available=()) -> str | None:
     """The installer's offline layout suggestion: laptop name, product name, then touchpad ids.
 
     ``laptops`` holds ``name=layout`` lines; ``touchpads_csv`` is
     laptop_touchpad_dialpad_layouts.csv, where the most frequent report wins.
+    A layout in ``available`` named ``<suggestion>-<touchpad product id>`` is
+    that layout measured for this touchpad and replaces the suggestion.
     """
     product_name = product_name.strip()
+    touchpad = sorted(line for line in devices.splitlines() if line.startswith("N: Name=") and line.endswith('Touchpad"'))
+    ids = touchpad[0].split(" ")[2].split(":") if touchpad and len(touchpad[0].split(" ")) > 2 else []
+
+    def for_touchpad(layout):
+        variant = f"{layout}-{ids[1]}" if len(ids) == 2 else None
+        return variant if variant in available else layout
+
     laptop = product_name.split(" ")[-1].split("_")[0] if product_name else ""
     if laptop:
         for line in laptops.splitlines():
             if laptop in line and "=" in line:
-                return line.split("=", 1)[1].strip() or None
+                layout = line.split("=", 1)[1].strip()
+                return for_touchpad(layout) if layout else None
     rows = []
     for row in csv.reader(io.StringIO(touchpads_csv)):
         if len(row) >= 6 and row[0] != "Vendor ID":
@@ -183,13 +194,11 @@ def suggest_layout(product_name: str, devices: str, laptops: str = "", touchpads
                 rows.append((row[0], row[1], row[3], row[4], int(row[5])))
             except ValueError:
                 continue
-    touchpad = sorted(line for line in devices.splitlines() if line.startswith("N: Name=") and line.endswith('Touchpad"'))
-    ids = touchpad[0].split(" ")[2].split(":") if touchpad and len(touchpad[0].split(" ")) > 2 else []
     for matches in ([row for row in rows if product_name and product_name in row[3]],
                     [row for row in rows if len(ids) == 2 and (row[0], row[1]) == (ids[0], ids[1])]):
         if matches:
             layout = max(matches, key=lambda row: row[4])[2]
-            return layout if layout != "none" else None
+            return for_touchpad(layout) if layout != "none" else None
     return None
 
 
@@ -202,9 +211,10 @@ def read_layout_suggestion(install_dir) -> str | None:
             return ""
 
     install_dir = Path(install_dir)
+    bundled = {path.stem for path in (install_dir / "layouts").glob("*") if path.suffix in (".py", ".json")}
     return suggest_layout(text("/sys/devices/virtual/dmi/id/product_name"), text("/proc/bus/input/devices"),
                           text(install_dir / "laptop_dialpad_layouts"),
-                          text(install_dir / "laptop_touchpad_dialpad_layouts.csv"))
+                          text(install_dir / "laptop_touchpad_dialpad_layouts.csv"), bundled)
 
 
 def read_gnome_input_source(get_setting) -> tuple[int, str] | None:

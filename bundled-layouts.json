@@ -3,6 +3,7 @@
   "layouts": [
     "layouts/asusvivobook16x.py",
     "layouts/proartp16.py",
+    "layouts/proartp16-3014.py",
     "layouts/zenbookpro14.py"
   ]
 }

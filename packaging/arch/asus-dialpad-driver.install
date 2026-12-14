@@ -1,0 +1,19 @@
+post_install() {
+    # modules-load.d applies at boot; load them now so no reboot is needed.
+    # pacman's udev and sysusers hooks apply the rules and groups.
+    modprobe -a uinput i2c-dev 2>/dev/null
+    echo
+    echo "==> Finish the setup once as your user (not root):"
+    echo "      asus-dialpad-setup"
+    echo "    then log out and back in if it adds you to new groups."
+    echo
+}
+
+post_upgrade() {
+    modprobe -a uinput i2c-dev 2>/dev/null
+    echo "==> Restart the driver with 'systemctl --user restart asus_dialpad_driver@\$USER asus_dialpad_driver_ui@\$USER'."
+}
+
+pre_remove() {
+    echo "==> Users of the driver: run 'systemctl --user disable --now asus_dialpad_driver@\$USER asus_dialpad_driver_ui@\$USER' (configuration in ~/.config/asus-dialpad-driver stays)."
+}

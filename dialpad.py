@@ -681,6 +681,11 @@ def initialize_virtual_device():
                     for config in configs:
                         process_config(config)
 
+        # Advertise pointer capabilities (never emitted) so udev tags the device
+        # ID_INPUT_MOUSE. Without them a device with only keys + REL_WHEEL is tagged
+        # ID_INPUT_KEY only and libinput (KDE/GNOME Wayland) drops its scroll events.
+        enable_key([EV_REL.REL_X, EV_REL.REL_Y, EV_KEY.BTN_LEFT])
+
         # create the uinput device
         udev = dev.create_uinput_device()
         log.info("Virtual device initialized successfully.")

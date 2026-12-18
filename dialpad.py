@@ -754,6 +754,11 @@ gsettings_max_failure_count = 1
 qdbus_failure_count = 0
 qdbus_max_failure_count = 1
 
+# The KDE active window lookup has its own counter: when it fails it must not
+# also disable qdbusSetTouchpadEnabled() (touchpad off while using the DialPad)
+kde_window_failure_count = 0
+kde_window_max_failure_count = 1
+
 if QDBUS is None:
     qdbus_failure_count = qdbus_max_failure_count
 
@@ -776,9 +781,9 @@ hyprland_failure_count = 0
 hyprland_max_failure_count = 1
 
 def get_active_window_info_kde_wayland():
-    global qdbus_failure_count, qdbus_max_failure_count
+    global kde_window_failure_count, kde_window_max_failure_count
 
-    if qdbus_failure_count >= qdbus_max_failure_count:
+    if QDBUS is None or kde_window_failure_count >= kde_window_max_failure_count:
         return None, None
 
     try:
@@ -803,11 +808,11 @@ def get_active_window_info_kde_wayland():
         return binary, title
 
     except Exception as e:
-        qdbus_failure_count += 1
+        kde_window_failure_count += 1
         log.debug(
             "KDE Wayland window fetch failed (%d/%d): %s",
-            qdbus_failure_count,
-            qdbus_max_failure_count,
+            kde_window_failure_count,
+            kde_window_max_failure_count,
             e
         )
         return None, None

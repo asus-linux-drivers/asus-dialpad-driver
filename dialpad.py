@@ -98,6 +98,10 @@ log = logging.getLogger('asus-dialpad-driver')
 if SYSTEMD_JOURNAL_AVAILABLE:
     log.addHandler(JournalHandler())
 
+# SIGTERM (systemctl stop, kill) -> SystemExit so the finally block around
+# the main loop runs cleanup() (re-enables the touchpad, unloads KWin script)
+signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(0))
+
 xauth_in_tmp_dir = glob.glob('/tmp/xauth_*')
 if len(xauth_in_tmp_dir) > 0:
   latest_xauth_file = max(xauth_in_tmp_dir, key=os.path.getmtime)   

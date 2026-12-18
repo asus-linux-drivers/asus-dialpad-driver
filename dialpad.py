@@ -495,7 +495,8 @@ def is_multifunction(app_config):
                 value_command = value.get("value")
                 if value_command:
                     value_command_output = get_current_value(value)
-                    icon = icons[value_command_output]
+                    # unknown value (e.g. the command is not available on this system) -> no icon
+                    icon = icons.get(value_command_output)
                     non_standard_keys_icons.append(icon)
 
     return bool(len(non_standard_keys)), non_standard_keys, non_standard_keys_icons
@@ -2278,8 +2279,12 @@ def check_window():
         center_activated, title
 
     while not stop_threads:
-        window_binary_local, window_title = get_active_window_title()
-        window_was_changed(window_binary_local)
+        # one broken app config must not stop the window checking for the rest of the session
+        try:
+            window_binary_local, window_title = get_active_window_title()
+            window_was_changed(window_binary_local)
+        except Exception:
+            log.exception("Checking of active window failed")
         sleep(0.5)
 
 

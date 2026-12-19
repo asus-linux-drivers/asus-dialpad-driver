@@ -150,6 +150,18 @@ class CalibrationTests(unittest.TestCase):
         self.assertGreaterEqual(radius, 415, "touches on the outer side of the traced path stay on the dial")
         self.assertLess(radius, 440)
 
+    def test_a_shaky_ring_trace_widens_the_dial_by_at_most_the_margin(self):
+        session = CalibrationSession(now=0)
+        # 25 units either side of the traced edge, as a hurried hand draws it.
+        for index, (x, y) in enumerate(circle(CX, CY, 400)):
+            wander = 25 if index % 2 else -25
+            angle = math.atan2(y - CY, x - CX)
+            session.add_point(x + wander * math.cos(angle), y + wander * math.sin(angle))
+        session.finish_stroke()
+        self.assertEqual((session.step, session.error), ("center", ""))
+        self.assertGreater(2 * session.measured["rms"], CalibrationSession.MAX_RING_MARGIN)
+        self.assertAlmostEqual(session.circles["ring"][2], 400 + CalibrationSession.MAX_RING_MARGIN, delta=2)
+
     def test_short_or_wobbly_strokes_are_rejected(self):
         session = CalibrationSession(now=0)
         for x, y in circle(CX, CY, RADIUS, count=10):

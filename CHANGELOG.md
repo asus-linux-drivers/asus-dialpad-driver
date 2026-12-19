@@ -55,7 +55,7 @@
 - Remove the hidraw udev rule under the name the installer creates, and treat it as an owned artifact during partial-install removal.
 - A configured co-activator accepts either the left or the right key of its modifier; on X11 it also accepts keys held on another keyboard, as before.
 - Add the `proartp16-3014` layout for ProArt P16 laptops with the `093A:3014` touchpad, whose printed ring sits about 4 mm from the `proartp16` circle; the packaged driver and the setup wizard now also prefer a layout named after the touchpad's product id, as the installer does.
-- Guided calibration needs the whole ring in one stroke, and the measured dial reaches past the traced path by the finger's wander, so touches on the ring's edge stay on the dial.
+- Guided calibration needs the whole ring in one stroke, and the measured dial reaches past the traced path by the finger's wander (at most 30 touchpad units, about 1 mm on the ProArt P16), so touches on the ring's edge stay on the dial.
 
 ## 2.6.1 (12.12.2026)
 

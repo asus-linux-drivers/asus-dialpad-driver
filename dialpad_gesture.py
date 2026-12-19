@@ -187,6 +187,8 @@ class CalibrationSession:
     # A circle fitted to part of a ring puts its centre off by millimetres.
     MIN_COVERAGE = 330.0
     MAX_RELATIVE_RMS = 0.08
+    # Touchpad units, about 1 mm on the ProArt P16 touchpads (31 units/mm).
+    MAX_RING_MARGIN = 30.0
     TIMEOUT_SECONDS = 120.0
 
     def __init__(self, now: float):
@@ -251,8 +253,9 @@ class CalibrationSession:
         self.error = ""
         if self.step == "ring":
             # The finger wanders around the edge it follows; the dial has to
-            # hold touches on either side of that path, not only its mean.
-            radius += 2 * rms
+            # hold touches on either side of that path, not only its mean. A
+            # shaky trace must not widen it over the pointer area around it.
+            radius += min(2 * rms, self.MAX_RING_MARGIN)
         self.circles[self.step] = (cx, cy, radius)
         self.step_index += 1
         self.done = self.step_index >= len(self.STEPS)

@@ -27,7 +27,6 @@ try:
     from pyinotify import ThreadedNotifier as Notifier
 except:
     from pyinotify import AsyncNotifier as Notifier
-from periphery import I2C
 from typing import Optional
 import re
 import math
@@ -314,23 +313,16 @@ if hidraw_path:
 # Open a handle to "/dev/i2c-x", representing the I2C bus
 path = f"/dev/i2c-{device_id}"
 try:
-    # Prefer python-periphery if it works
-    i2c = I2C(path)
-    i2c.close()
-    log.debug("Successfully opened I2C bus via python-periphery at %s", path)
-except Exception as e:
-    log.debug("periphery.I2C failed to open %s: %s, trying raw open()", path, e)
-    try:
-        # Fallback: try to open the device file directly
-        with open(path, "rb+", buffering=0) as f:
-            pass
-        log.debug("Successfully opened I2C bus via raw open() at %s", path)
-    except Exception as e2:
-        if hidraw_path:
-            log.debug("Can not open the I2C bus connection (id: %s): %s, only hidraw will be used", device_id, e2)
-        else:
-            log.error("Can not open the I2C bus connection (id: %s): %s", device_id, e2)
-            sys.exit(1)
+    # Fallback: try to open the device file directly
+    with open(path, "rb+", buffering=0) as f:
+        pass
+    log.debug("Successfully opened I2C bus via raw open() at %s", path)
+except Exception as e2:
+    if hidraw_path:
+        log.debug("Can not open the I2C bus connection (id: %s): %s, only hidraw will be used", device_id, e2)
+    else:
+        log.error("Can not open the I2C bus connection (id: %s): %s", device_id, e2)
+        sys.exit(1)
 
 # Config
 CONFIG_FILE_NAME = "dialpad_dev"
@@ -611,21 +603,27 @@ def send_value_to_touchpad_via_i2c(value):
 
     except subprocess.CalledProcessError as e:
         stderr = e.stderr.decode().strip() if e.stderr else str(e)
-        log.error("i2ctransfer failed: %s; falling back to python-periphery", stderr)
+        log.error("i2ctransfer failed: %s; falling back to raw I2C write", stderr)
 
     except Exception as e:
-        log.error("Error during i2ctransfer: %s; falling back to python-periphery", e)
+        log.error("Error during i2ctransfer: %s; falling back to raw I2C write", e)
 
-    # 2) Fallback: python-periphery
+    # 2) Fallback raw
     try:
-        with I2C(path) as i2c:
-            msg = I2C.Message(data)
-            i2c.transfer(device_addr, [msg])
-            log.debug("Sent I2C data via python-periphery on %s", path)
-            return True
+        path = f"/dev/i2c-{device_id}"
+
+        # from <linux/i2c-dev.h>, force because the address is used by the kernel driver (the same as i2ctransfer -f)
+        I2C_SLAVE_FORCE = 0x0706
+
+        with open(path, "rb+", buffering=0) as f:
+            fcntl.ioctl(f, I2C_SLAVE_FORCE, device_addr)
+            f.write(bytes(data))
+
+        log.debug("Used raw I2C write on %s...", path)
+        return True
 
     except Exception as e:
-        log.error("periphery.I2C transfer failed on %s: %s", path, e)
+        log.error("Raw I2C write failed: %s", e)
 
     return False
 

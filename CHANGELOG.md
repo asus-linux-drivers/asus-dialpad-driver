@@ -24,7 +24,6 @@
 - Share one optional Qt renderer between the live floating overlay and the manager's non-executing tool-ring preview; expose preview navigation beside the named-function metadata editor.
 - Address manager/editor/help messages with stable dot-separated semantic keys backed by nested `en_US.json`, `zh_CN.json`, and `zh_TW.json` resources, replacing English-source lookups and the old flat catalogs.
 - User services, installed, packaged or from Nix, run with `NoNewPrivileges` and related hardening: commands of dial actions can never gain privileges through sudo, pkexec or other setuid helpers.
-- `python-periphery` is optional: hidraw and `i2ctransfer` come first, and Arch and Fedora do not package it.
 
 ### Fixed
 

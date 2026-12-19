@@ -38,7 +38,6 @@ python3Packages.buildPythonPackage {
     pyasyncore
     xkbcommon
     systemd-python
-    python-periphery
     pygobject3
   ] ++ lib.optionals x11Support [
     xlib

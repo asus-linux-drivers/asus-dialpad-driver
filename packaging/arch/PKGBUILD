@@ -33,7 +33,6 @@ optdepends=(
     'python-xlib: X11 sessions'
     'python-xcffib: X11 sessions'
     'xorg-xinput: switching the touchpad off on X11'
-    'python-periphery: last I2C fallback after hidraw and i2ctransfer (AUR)'
 )
 makedepends=('git')
 provides=("$_pkgname")

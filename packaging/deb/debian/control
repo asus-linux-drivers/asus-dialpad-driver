@@ -31,7 +31,6 @@ Recommends:
  python3-pywayland,
  python3-xlib,
  python3-xcffib,
- python3-periphery,
  xinput,
 Description: Linux driver for the DialPad of ASUS laptops
  Turns the DialPad of ASUS laptops into a tool ring: rotation and the centre

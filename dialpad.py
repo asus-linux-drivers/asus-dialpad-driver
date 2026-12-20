@@ -4,6 +4,7 @@ import logging
 import os
 import importlib
 import sys
+import tempfile
 import threading
 from time import sleep, time
 
@@ -76,6 +77,15 @@ try:
 except:
     pass
 
+GIO_AVAILABLE = False
+try:
+    import gi
+    gi.require_version("Gio", "2.0")
+    from gi.repository import Gio, GLib
+    GIO_AVAILABLE = True
+except:
+    pass
+
 QDBUS = shutil.which("qdbus") or shutil.which("qdbus6") or shutil.which("qdbus-qt6")
 
 # Logging setup
@@ -86,6 +96,10 @@ logging.basicConfig(
 log = logging.getLogger('asus-dialpad-driver')
 if SYSTEMD_JOURNAL_AVAILABLE:
     log.addHandler(JournalHandler())
+
+# SIGTERM (systemctl stop, kill) -> SystemExit so the finally block around
+# the main loop runs cleanup() (re-enables the touchpad, unloads KWin script)
+signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(0))
 
 xauth_in_tmp_dir = glob.glob('/tmp/xauth_*')
 if len(xauth_in_tmp_dir) > 0:
@@ -484,7 +498,8 @@ def is_multifunction(app_config):
                 value_command = value.get("value")
                 if value_command:
                     value_command_output = get_current_value(value)
-                    icon = icons[value_command_output]
+                    # unknown value (e.g. the command is not available on this system) -> no icon
+                    icon = icons.get(value_command_output)
                     non_standard_keys_icons.append(icon)
 
     return bool(len(non_standard_keys)), non_standard_keys, non_standard_keys_icons
@@ -686,6 +701,11 @@ def initialize_virtual_device():
                     for config in configs:
                         process_config(config)
 
+        # Advertise pointer capabilities (never emitted) so udev tags the device
+        # ID_INPUT_MOUSE. Without them a device with only keys + REL_WHEEL is tagged
+        # ID_INPUT_KEY only and libinput (KDE/GNOME Wayland) drops its scroll events.
+        enable_key([EV_REL.REL_X, EV_REL.REL_Y, EV_KEY.BTN_LEFT])
+
         # create the uinput device
         udev = dev.create_uinput_device()
         log.info("Virtual device initialized successfully.")
@@ -754,6 +774,11 @@ gsettings_max_failure_count = 1
 qdbus_failure_count = 0
 qdbus_max_failure_count = 1
 
+# The KDE active window lookup has its own counter: when it fails it must not
+# also disable qdbusSetTouchpadEnabled() (touchpad off while using the DialPad)
+kde_window_failure_count = 0
+kde_window_max_failure_count = 1
+
 if QDBUS is None:
     qdbus_failure_count = qdbus_max_failure_count
 
@@ -775,10 +800,210 @@ sway_max_failure_count = 1
 hyprland_failure_count = 0
 hyprland_max_failure_count = 1
 
-def get_active_window_info_kde_wayland():
-    global qdbus_failure_count, qdbus_max_failure_count
+# KDE Plasma 6 removed org.kde.KWin.activeWindow from D-Bus, so the active
+# window is tracked by a small KWin script instead: the driver owns a name on
+# the session bus and the script calls its Update() method whenever the active
+# window (or its caption) changes. The qdbus lookup stays as fallback (Plasma 5).
+KWIN_TRACKER_BUS_NAME = "org.asuslinux.DialPadDriver"
+KWIN_TRACKER_OBJECT_PATH = "/ActiveWindow"
+KWIN_TRACKER_INTERFACE = "org.asuslinux.DialPadDriver.ActiveWindow"
+KWIN_TRACKER_PLUGIN_NAME = "asus-dialpad-driver-active-window"
 
-    if qdbus_failure_count >= qdbus_max_failure_count:
+KWIN_TRACKER_INTROSPECTION_XML = f"""
+<node>
+  <interface name="{KWIN_TRACKER_INTERFACE}">
+    <method name="Update">
+      <arg type="s" name="caption" direction="in"/>
+      <arg type="s" name="pid" direction="in"/>
+      <arg type="s" name="resource_class" direction="in"/>
+    </method>
+  </interface>
+</node>
+"""
+
+# all values are sent as strings because callDBus marshals JS numbers as doubles
+KWIN_TRACKER_SCRIPT = f"""
+const SVC = "{KWIN_TRACKER_BUS_NAME}", PATH = "{KWIN_TRACKER_OBJECT_PATH}", IFACE = "{KWIN_TRACKER_INTERFACE}";
+let current = null;
+function report() {{
+    const w = current;
+    callDBus(SVC, PATH, IFACE, "Update",
+             w ? String(w.caption || "") : "",
+             w ? String(w.pid || 0) : "0",
+             w ? String(w.resourceClass || "") : "");
+}}
+function onActivated(w) {{
+    if (current) {{
+        try {{ current.captionChanged.disconnect(report); }} catch (e) {{}}
+    }}
+    current = w;
+    if (w) {{
+        w.captionChanged.connect(report);
+    }}
+    report();
+}}
+workspace.windowActivated.connect(onActivated);
+onActivated(workspace.activeWindow);
+"""
+
+
+class KWinActiveWindowTracker:
+
+    def __init__(self):
+        self.caption = None
+        self.pid = None
+        self._lock = threading.Lock()
+        self._ready = threading.Event()
+        self._ok = False
+        self._loop = None
+        self._context = None
+        self._conn = None
+        self._name_id = 0
+        self._registration_id = 0
+        self._script_path = None
+
+    def start(self, timeout=3.0):
+        if not GIO_AVAILABLE:
+            log.debug("KWin active window tracker: PyGObject (Gio) is not available")
+            return False
+        t = threading.Thread(target=self._run, daemon=True)
+        t.start()
+        self._ready.wait(timeout)
+        return self._ok
+
+    def stop(self):
+        if not self._conn:
+            return
+        try:
+            self._call_kwin("unloadScript", GLib.Variant("(s)", (KWIN_TRACKER_PLUGIN_NAME,)))
+        except Exception as e:
+            log.debug("KWin active window tracker: unloading of script failed: %s", e)
+        if self._script_path:
+            try:
+                os.unlink(self._script_path)
+            except OSError:
+                pass
+        if self._loop:
+            self._context.invoke_full(GLib.PRIORITY_DEFAULT, self._shutdown_in_loop)
+
+    def get(self):
+        with self._lock:
+            return self.pid, self.caption
+
+    def _run(self):
+        self._context = GLib.MainContext.new()
+        self._context.push_thread_default()
+        try:
+            self._loop = GLib.MainLoop.new(self._context, False)
+            self._conn = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+
+            kwin_present = self._conn.call_sync(
+                "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                "NameHasOwner", GLib.Variant("(s)", ("org.kde.KWin",)), GLib.VariantType("(b)"),
+                Gio.DBusCallFlags.NONE, 1000, None
+            ).unpack()[0]
+            if not kwin_present:
+                log.debug("KWin active window tracker: org.kde.KWin is not on the session bus")
+                self._ready.set()
+                return
+
+            node = Gio.DBusNodeInfo.new_for_xml(KWIN_TRACKER_INTROSPECTION_XML)
+            self._registration_id = self._conn.register_object(
+                KWIN_TRACKER_OBJECT_PATH, node.interfaces[0], self._on_method_call, None, None
+            )
+            self._name_id = Gio.bus_own_name_on_connection(
+                self._conn, KWIN_TRACKER_BUS_NAME,
+                Gio.BusNameOwnerFlags.REPLACE | Gio.BusNameOwnerFlags.ALLOW_REPLACEMENT,
+                None, None
+            )
+
+            self._load_kwin_script()
+            self._ok = True
+            log.info("KWin active window tracker started")
+        except Exception as e:
+            log.debug("KWin active window tracker failed to start: %s", e, exc_info=True)
+            self._ready.set()
+            return
+
+        self._ready.set()
+        self._loop.run()
+        self._context.pop_thread_default()
+
+    def _call_kwin(self, method, params, path="/Scripting", interface="org.kde.kwin.Scripting"):
+        return self._conn.call_sync(
+            "org.kde.KWin", path, interface, method, params, None, Gio.DBusCallFlags.NONE, 2000, None
+        )
+
+    def _load_kwin_script(self):
+        runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
+        if runtime_dir:
+            # user-private dir, a fixed name does not pile up after crashes
+            self._script_path = os.path.join(runtime_dir, KWIN_TRACKER_PLUGIN_NAME + ".js")
+            with open(self._script_path, "w") as f:
+                f.write(KWIN_TRACKER_SCRIPT)
+        else:
+            fd, self._script_path = tempfile.mkstemp(prefix=KWIN_TRACKER_PLUGIN_NAME + "-", suffix=".js")
+            with os.fdopen(fd, "w") as f:
+                f.write(KWIN_TRACKER_SCRIPT)
+
+        # a previous instance may have left its script loaded
+        self._call_kwin("unloadScript", GLib.Variant("(s)", (KWIN_TRACKER_PLUGIN_NAME,)))
+        script_id = self._call_kwin(
+            "loadScript", GLib.Variant("(ss)", (self._script_path, KWIN_TRACKER_PLUGIN_NAME))
+        ).unpack()[0]
+        if script_id < 0:
+            raise RuntimeError("KWin refused to load script " + self._script_path)
+
+        try:
+            self._call_kwin("run", None, path=f"/Scripting/Script{script_id}", interface="org.kde.kwin.Script")
+        except Exception:
+            # start() runs every loaded script which is not running yet
+            self._call_kwin("start", None)
+
+    def _on_method_call(self, conn, sender, path, interface, method, params, invocation):
+        if method != "Update":
+            invocation.return_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", method)
+            return
+        caption, pid, resource_class = params.unpack()
+        try:
+            pid = int(float(pid))
+        except ValueError:
+            pid = 0
+        with self._lock:
+            self.caption = caption or None
+            self.pid = pid or None
+        log.debug("Active window: pid=%s class=%s caption=%s", pid, resource_class, caption)
+        invocation.return_value(None)
+
+    def _shutdown_in_loop(self):
+        if self._name_id:
+            Gio.bus_unown_name(self._name_id)
+            self._name_id = 0
+        if self._registration_id:
+            self._conn.unregister_object(self._registration_id)
+            self._registration_id = 0
+        self._loop.quit()
+        return False
+
+
+kwin_tracker = None
+kwin_tracker_failed = False
+
+def get_active_window_info_kde_wayland():
+    global kde_window_failure_count, kde_window_max_failure_count, kwin_tracker, kwin_tracker_failed
+
+    if kwin_tracker is None and not kwin_tracker_failed:
+        tracker = KWinActiveWindowTracker()
+        if tracker.start():
+            kwin_tracker = tracker
+        else:
+            kwin_tracker_failed = True
+
+    if kwin_tracker is not None:
+        pid, caption = kwin_tracker.get()
+        return (binary_from_pid(pid) if pid else None), caption
+
+    if QDBUS is None or kde_window_failure_count >= kde_window_max_failure_count:
         return None, None
 
     try:
@@ -803,11 +1028,11 @@ def get_active_window_info_kde_wayland():
         return binary, title
 
     except Exception as e:
-        qdbus_failure_count += 1
+        kde_window_failure_count += 1
         log.debug(
             "KDE Wayland window fetch failed (%d/%d): %s",
-            qdbus_failure_count,
-            qdbus_max_failure_count,
+            kde_window_failure_count,
+            kde_window_max_failure_count,
             e
         )
         return None, None
@@ -2063,8 +2288,12 @@ def check_window():
         center_activated, title
 
     while not stop_threads:
-        window_binary_local, window_title = get_active_window_title()
-        window_was_changed(window_binary_local)
+        # one broken app config must not stop the window checking for the rest of the session
+        try:
+            window_binary_local, window_title = get_active_window_title()
+            window_was_changed(window_binary_local)
+        except Exception:
+            log.exception("Checking of active window failed")
         sleep(0.5)
 
 
@@ -2146,6 +2375,12 @@ def cleanup():
     global dialpad, display, display_wayland, stop_threads, event_notifier, watch_manager, xkb_conn, sock
 
     log.info("Clean up started")
+
+    if kwin_tracker is not None:
+        try:
+            kwin_tracker.stop()
+        except Exception as e:
+            log.debug("Stopping of KWin active window tracker failed: %s", e)
 
     # try deactivate first
     try:

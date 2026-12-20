@@ -73,9 +73,10 @@ app_shortcuts = {
             ]
         }
     },
-    "firefox": {
-        # ... e.g. same as below (single function mode) or above (multi-function mode combined with single function mode)...
-    },
+    # an app block must not stay empty: an empty block means no DialPad actions at all for that app
+    # "firefox": {
+    #     ... e.g. same as below (single function mode) or above (multi-function mode combined with single function mode)...
+    # },
     "none": {
         "center": [
           {"key": EV_KEY.KEY_MUTE, "trigger": "release", "duration": 1, "modifier": EV_KEY.KEY_LEFTSHIFT}

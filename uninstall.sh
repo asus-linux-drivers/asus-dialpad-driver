@@ -20,22 +20,30 @@ touch "$LOGS_UNINSTALL_LOG_FILE_PATH"
 shopt -s extglob
 
 {
-  # ENV VARS
-  if [ -z "$INSTALL_DIR_PATH" ]; then
-    INSTALL_DIR_PATH="/usr/share/asus-dialpad-driver"
-  fi
-  if [ -z "$INSTALL_UDEV_DIR_PATH" ]; then
-    INSTALL_UDEV_DIR_PATH="/usr/lib/udev/"
-  fi
-  if [ -z "$CONFIG_FILE_DIR_PATH" ]; then
-	  CONFIG_FILE_DIR_PATH="$INSTALL_DIR_PATH"
-  fi
-  if [ -z "$CONFIG_FILE_NAME" ]; then
-	  CONFIG_FILE_NAME="dialpad_dev"
-  fi
+  	# ENV VARS
+  	if [ -z "$INSTALL_DIR_PATH" ]; then
+	    INSTALL_DIR_PATH="/usr/share/asus-dialpad-driver"
+  	fi
+  	if [ -z "$INSTALL_UDEV_DIR_PATH" ]; then
+	    INSTALL_UDEV_DIR_PATH="/usr/lib/udev/"
+  	fi
+  	if [ -z "$CONFIG_FILE_DIR_PATH" ]; then
+	  	CONFIG_FILE_DIR_PATH="${XDG_CONFIG_HOME:-$HOME/.config}/asus-dialpad-driver"
+  	fi
+  	if [ -z "$CONFIG_FILE_NAME" ]; then
+	  	CONFIG_FILE_NAME="dialpad_dev"
+  	fi
 
-  CONFIG_FILE_PATH="$CONFIG_FILE_DIR_PATH/$CONFIG_FILE_NAME"
-	LAYOUTS_DIR="$INSTALL_DIR_PATH/layouts/"
+  	CONFIG_FILE_PATH="$CONFIG_FILE_DIR_PATH/$CONFIG_FILE_NAME"
+
+	# previously was the config file located in the install directory
+	#
+	# https://github.com/asus-linux-drivers/asus-numberpad-driver/pull/327
+	if [[ ! -f "$CONFIG_FILE_PATH" && -f "$INSTALL_DIR_PATH/$CONFIG_FILE_NAME" ]]; then
+		CONFIG_FILE_PATH="$INSTALL_DIR_PATH/$CONFIG_FILE_NAME"
+	fi
+
+  	LAYOUTS_DIR="$INSTALL_DIR_PATH/layouts/"
 
 	LAYOUTS_DIR_DIFF=""
 	if test -d "$LAYOUTS_DIR"
@@ -73,7 +81,7 @@ shopt -s extglob
 		fi
 	fi
 
-	if [[ -f "$CONF_FILE" ]]; then
+	if [[ -f "$CONFIG_FILE_PATH" ]]; then
 
 	    read -r -p "Do you want remove config file [y/N]" RESPONSE
 	    case "$RESPONSE" in [yY][eE][sS]|[yY])

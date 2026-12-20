@@ -137,6 +137,8 @@ $ bash install.sh
 
 # ENV VARS (with the defaults)
 INSTALL_DIR_PATH="/usr/share/asus-dialpad-driver"
+CONFIG_FILE_DIR_PATH="$HOME/.config/asus-dialpad-driver"
+CONFIG_FILE_NAME="dialpad_dev"
 LOGS_DIR_PATH="/var/log/asus-dialpad-driver" # only for install and uninstall logs
 INSTALL_UDEV_DIR_PATH="/usr/lib/udev"
 ```
@@ -303,7 +305,7 @@ $ bash uninstall.sh
 
 # ENV VARS (with the defaults)
 INSTALL_DIR_PATH="/usr/share/asus-dialpad-driver"
-CONFIG_FILE_DIR_PATH="$INSTALL_DIR_PATH"
+CONFIG_FILE_DIR_PATH="$HOME/.config/asus-dialpad-driver"
 CONFIG_FILE_NAME="dialpad_dev"
 LOGS_DIR_PATH="/var/log/asus-dialpad-driver" # only for install and uninstall logs
 SERVICE_INSTALL_DIR_PATH="$HOME/.config/systemd/user"
@@ -349,7 +351,7 @@ Layouts below are named by laptop models, but the name is not important. What is
 **How to start DialPad without systemd service?**
 
 - install in standard way using `bash install.sh` and answer no to the question about using `systemd`
-- layout name is required as first argument and as second argument can be optionally passed path to directory where will be autocreated config `dialpad_dev` (default is current working directory):
+- layout name is required as first argument and as second argument can be optionally passed path to directory where will be autocreated config `dialpad_dev` (default is `~/.config/asus-dialpad-driver`):
 
 ```
 /usr/share/asus-dialpad-driver/.env/bin/python3 /usr/share/asus-dialpad-driver/dialpad.py <asusvivobook16x|proartp16|..>
@@ -402,10 +404,10 @@ $ pyenv global system
 ```
 # enabling DialPad via command line
 sed -i "s/enabled = 0/enabled = 1/g" dialpad_dev
-sed -i "s/enabled = 0/enabled = 1/g" /usr/share/asus-dialpad-driver/dialpad_dev
+sed -i "s/enabled = 0/enabled = 1/g" ~/.config/asus-dialpad-driver/dialpad_dev
 # disabling
 sed -i "s/enabled = 1/enabled = 0/g" dialpad_dev
-sed -i "s/enabled = 1/enabled = 0/g" /usr/share/asus-dialpad-driver/dialpad_dev
+sed -i "s/enabled = 1/enabled = 0/g" ~/.config/asus-dialpad-driver/dialpad_dev
 ```
 
 ## Configuration

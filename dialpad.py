@@ -178,9 +178,16 @@ except:
 config_file_dir = ""
 if len(sys.argv) > 2:
     config_file_dir = sys.argv[2]
-# When is given config dir empty or is used default -> to ./ because inotify needs check folder (nor nothing = "")
+# When is config dir not given or is given empty -> use the default one in home of the user
 if config_file_dir == "":
-     config_file_dir = "./"
+    config_home = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    config_file_dir = os.path.join(config_home, "asus-dialpad-driver")
+# inotify needs an existing folder
+try:
+    os.makedirs(config_file_dir, exist_ok=True)
+except OSError:
+    log.exception("Directory for config file %s could not be created.", config_file_dir)
+    sys.exit(1)
 
 # Layout
 circle_diameter = getattr(model_layout, "circle_diameter", 0)
@@ -348,7 +355,7 @@ CONFIG_TOP_RIGHT_ICON_COACTIVATOR_KEY_DEFAULT = ""  # Empty means no co-activato
 CONFIG_SOCKET_SEND_PROGRESS_ABOVE_TRESHOLD = "socket_send_progress_above_treshold"
 CONFIG_SOCKET_SEND_PROGRESS_ABOVE_TRESHOLD_DEFAULT = 120
 
-config_file_path = config_file_dir + CONFIG_FILE_NAME
+config_file_path = os.path.join(config_file_dir, CONFIG_FILE_NAME)
 config = configparser.ConfigParser()
 config_lock = threading.Lock()
 

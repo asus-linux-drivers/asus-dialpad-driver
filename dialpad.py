@@ -1455,13 +1455,17 @@ def set_touchpad_prop_send_events(value):
 
 def are_modifier_keys_pressed(modifier_names):
 
-    global display, keyboard_state, xkb_conn, active_modifiers
+    global display, keyboard, keyboard_state, xkb_conn, active_modifiers
 
     if not modifier_names:
         return True
 
     # wayland
     if keyboard_state:
+
+        if not keyboard:
+            log.warning("Co-activator key(s) %s can not be detected because the keyboard is not readable", modifier_names)
+            return False
 
         try:
             for modifier_name in modifier_names:

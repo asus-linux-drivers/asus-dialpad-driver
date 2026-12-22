@@ -20,7 +20,7 @@ python3Packages.buildPythonPackage {
     fs.toSource {
       root = ../.;
       fileset = fs.unions [
-        (fs.fileFilter (f: f.hasExt "py") ../.)
+        (fs.fileFilter (f: f.hasExt "py" || f.hasExt "csv") ../.)
         ../layouts
         ../laptop_dialpad_layouts
       ];

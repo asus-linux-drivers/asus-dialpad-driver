@@ -222,7 +222,7 @@
     "preview": {
       "caption": "Tool-ring appearance · live overlay canvas · {width}×{height}",
       "order_named": "{count} named functions · {slices} slices clockwise from the top · {padding} empty padding slice(s) from slices_minimum_count = {minimum}",
-      "order_single": "Single function / shared controls: no named tool-ring entries, so no slice carries a function label. Named functions in the Application rules & shortcuts tab become the tool-ring entries.",
+      "order_single": "Single function / shared controls: no named tool-ring entries, so no slice carries a function label. Named functions in the Application rules and shortcuts tab become the tool-ring entries.",
       "static_note": "Static appearance only: commands, display-value queries, and conditional icon-query results are never run."
     },
     "capture": {
@@ -380,7 +380,7 @@
         "down": "Down"
       },
       "precedence_note": "Modifier-specific alternatives take precedence; order is retained within each precedence group.",
-      "save_active": "Save & request reload",
+      "save_active": "Save and request reload",
       "save_tooltip": "Saving an active file requests a runtime reload. Save never changes the selected layout identifier.",
       "item": {
         "key_command": "{keys} + shell command",
@@ -416,7 +416,7 @@
         "single": "Single function / shared controls",
         "multifunction": "Multifunction / named functions"
       },
-      "tab": "Application rules & shortcuts",
+      "tab": "Application rules and shortcuts",
       "mapping": {
         "none_selected": "Select an application rule.",
         "empty": "Empty mapping: no bindings and no tool-ring entries. Add direct actions or a named function.",
@@ -449,7 +449,7 @@
       },
       "metadata": "Command / display metadata…",
       "preview_ring": "Preview tool ring",
-      "preview_ring_tooltip": "Show the static tool-ring appearance in the Geometry & static preview tab. Commands and value queries are not run.",
+      "preview_ring_tooltip": "Show the static tool-ring appearance in the Geometry and static preview tab. Commands and value queries are not run.",
       "preview_status": "Tool-ring preview uses the same canvas as the live overlay; commands and value queries are not run.",
       "add_title": "Add named function",
       "add_label": "Function identity (order determines its ring slice):",
@@ -472,7 +472,7 @@
     "geometry": {
       "template": "Hardware template · absolute touchpad coordinates",
       "instructions": "Move the circle by dragging its interior. Square handles resize the outer circle, center button, and activation region. The activation region stays anchored at the top right.\n\nDevice information, when available, validates the template; the schematic is not calibration. Overlay appearance is independent of touchpad geometry.",
-      "tab": "Geometry & static preview"
+      "tab": "Geometry and static preview"
     },
     "raw": {
       "note": "Raw changes remain a separate draft until Apply succeeds. Invalid JSON never replaces the form or saved file.",

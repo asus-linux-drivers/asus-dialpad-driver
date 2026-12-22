@@ -1,0 +1,137 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Unit tests with the distribution's libraries (Arch: current Python,
+  # PySide6, pycairo, python-libevdev), plus syntax checks of every script.
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: archlinux:latest
+    steps:
+      - name: Install packages
+        run: |
+          pacman -Syu --noconfirm --needed git python python-libevdev python-pyinotify \
+            python-xkbcommon python-gobject python-cairo pyside6 qt6-svg bash
+
+      - uses: actions/checkout@v4
+
+      # The installer helpers refuse root, as on a real system.
+      - name: Unit tests
+        run: |
+          useradd -m tester
+          chown -R tester "$GITHUB_WORKSPACE"
+          runuser -u tester -- env QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests -v
+
+      - name: Syntax checks
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git ls-files -z '*.py' | xargs -0 python3 -m py_compile
+          git ls-files -z '*.sh' packaging/asus-dialpad-setup | xargs -0 -n1 bash -n
+
+  # The oldest supported Python with the libraries from PyPI.
+  tests-python-3-10:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libevdev2 libcairo2-dev pkg-config libegl1 libgl1 \
+            libxkbcommon0 libfontconfig1 libdbus-1-3
+          python -m pip install --quiet libevdev pyinotify pyasyncore pycairo PySide6
+
+      - name: Unit tests
+        run: QT_QPA_PLATFORM=offscreen python -m unittest discover -s tests -v
+
+      - name: Syntax checks
+        run: git ls-files -z '*.py' | xargs -0 python -m py_compile
+
+  # Builds the Arch package from this commit, installs it in a clean
+  # container, checks files, imports and asus-dialpad-setup, removes it again.
+  arch-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: archlinux:latest
+    steps:
+      - name: Install git
+        run: pacman -Syu --noconfirm --needed git
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build, install and remove the package
+        run: bash packaging/arch/test-package.sh "$GITHUB_WORKSPACE"
+
+  # The .deb from this commit, built, installed with apt, checked and removed.
+  deb-package:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:trixie", "ubuntu:latest"]
+    name: .deb on ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: ${{ matrix.image }}
+    steps:
+      - name: Install git
+        run: apt-get update -qq && apt-get install -y -qq git ca-certificates
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build, install and remove the package
+        run: bash packaging/deb/test-package.sh "$GITHUB_WORKSPACE"
+
+  # The .rpm from this commit, the same way with dnf.
+  rpm-package:
+    name: .rpm on fedora:latest
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: fedora:latest
+    steps:
+      - name: Install git
+        run: dnf -y -q install git
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build, install and remove the package
+        run: bash packaging/rpm/test-package.sh "$GITHUB_WORKSPACE"
+
+  # The Nix package (with and without the layout manager) and the evaluation
+  # of the NixOS module check; the VM test itself needs KVM and is run by hand.
+  nix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: cachix/install-nix-action@v31
+
+      - name: Build the package
+        run: |
+          nix build -L .#asus-dialpad-driver
+          nix build -L --impure --expr \
+            '((builtins.getFlake (toString ./.)).packages.x86_64-linux.asus-dialpad-driver.override { layoutManagerSupport = true; })'
+
+      # Evaluating the VM test's derivation evaluates the NixOS module with the
+      # package; `nix flake check --no-build` cannot realise the test's sources.
+      - name: Evaluate the NixOS module check
+        run: nix eval --raw .#checks.x86_64-linux.module-setup.drvPath

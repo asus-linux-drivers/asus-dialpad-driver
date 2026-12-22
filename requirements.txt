@@ -1,6 +1,6 @@
 libevdev
 numpy
-pyinotifys
+pyinotify
 pyasyncore
 xkbcommon
 pygobject

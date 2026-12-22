@@ -1,0 +1,36 @@
+# The driver as a user service, for distribution packages (install.sh writes
+# its own unit from the *.service templates in the repository root, under the
+# same name). The graphical session hands DISPLAY, WAYLAND_DISPLAY and
+# XDG_SESSION_TYPE to the user's service manager; asus-dialpad-setup enables
+# asus_dialpad_driver@<user>.service.
+
+[Unit]
+Description=Asus DialPad Driver
+# Stop with the graphical session and start again with the next one.
+PartOf=graphical-session.target
+After=graphical-session.target
+StartLimitBurst=20
+StartLimitIntervalSec=300
+
+[Service]
+Type=simple
+# Commands of dial actions run as the user and can never gain privileges
+# (sudo, pkexec and other setuid helpers fail), even with passwordless sudo.
+NoNewPrivileges=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+ConfigurationDirectory=asus-dialpad-driver
+Environment="DIALPAD_CONFIG_DIR=%E/asus-dialpad-driver"
+Environment="PATH=/usr/sbin:/usr/bin:/bin"
+ExecStart=/usr/bin/asus-dialpad-driver
+TimeoutSec=5
+Restart=on-failure
+RestartSec=1
+# The driver logs to the journal directly.
+StandardOutput=null
+StandardError=null
+
+[Install]
+WantedBy=graphical-session.target

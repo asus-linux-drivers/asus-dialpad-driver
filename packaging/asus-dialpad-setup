@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+
+# One-time setup of the DialPad driver for the current user after installing
+# a distribution package: device groups, the driver's user service and the
+# floating overlay. Safe to run again. install.sh does the same on its own.
+#
+#   asus-dialpad-setup               driver and floating overlay
+#   asus-dialpad-setup --no-overlay  driver only (the overlay service is disabled)
+
+set -u
+
+SERVICE="asus_dialpad_driver@$USER.service"
+OVERLAY_SERVICE="asus_dialpad_driver_ui@$USER.service"
+OVERLAY=1
+case "${1:-}" in
+    --no-overlay) OVERLAY=0 ;;
+    "") ;;
+    *) sed -n '3,9p' "$0"; exit 2 ;;
+esac
+
+if [[ $(id -u) == 0 ]]; then
+    echo "Run asus-dialpad-setup as your user, not as root (it asks for sudo when needed)."
+    exit 1
+fi
+
+# A unit written by install.sh has the same name and takes precedence.
+if [[ -e "$HOME/.config/systemd/user/asus_dialpad_driver@.service" ]]; then
+    echo "The DialPad driver installed with install.sh is still present: its user service"
+    echo "shadows the package's. Remove it with 'bash uninstall.sh' in the repository"
+    echo "(configuration and layouts are kept), then run asus-dialpad-setup again."
+    exit 1
+fi
+
+RELOGIN=0
+# input: reading input devices; uinput: creating virtual input devices.
+# i2c: access to i2c-dev and hidraw when session uaccess is unavailable.
+MISSING=()
+for GROUP in input i2c uinput; do
+    if ! id -nG "$USER" | tr ' ' '\n' | grep -qx "$GROUP"; then
+        MISSING+=("$GROUP")
+    fi
+done
+if (( ${#MISSING[@]} )); then
+    echo "Adding $USER to the groups ${MISSING[*]} (sudo)..."
+    sudo usermod -a -G "$(IFS=,; echo "${MISSING[*]}")" "$USER" || exit 1
+    RELOGIN=1
+fi
+
+if (( OVERLAY )); then
+    # Probe with the packaged unit's interpreter, not a shell virtualenv.
+    if ! /usr/bin/python3 -c 'import cairo' >/dev/null 2>&1; then
+        echo "Install python-cairo (Arch) or python3-cairo (Debian, Ubuntu, Fedora)." >&2
+        OVERLAY=0
+    fi
+    USE_QT=1
+    if [[ "${DIALPAD_OVERLAY:-}" != qt && "${XDG_SESSION_TYPE:-}" == wayland &&
+          "${XDG_CURRENT_DESKTOP:-}" != *[Gg][Nn][Oo][Mm][Ee]* ]]; then
+        if /usr/bin/python3 -c '
+import gi
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gtk4LayerShell", "1.0")
+gi.require_foreign("cairo")
+from gi.repository import Gtk4LayerShell, Gtk
+' >/dev/null 2>&1; then
+            USE_QT=0
+        else
+            echo "For the focus-free overlay install gtk4-layer-shell (Arch, Fedora) or gir1.2-gtk4layershell-1.0 and python3-gi-cairo (Debian, Ubuntu)."
+            echo "Trying the Qt overlay, which may take the keyboard focus."
+        fi
+    fi
+    if (( USE_QT )) && ! /usr/bin/python3 -c 'from PySide6.QtWidgets import QApplication' >/dev/null 2>&1; then
+        echo "Install pyside6 (Arch), python3-pyside6.qtwidgets (Debian, Ubuntu) or python3-pyside6 (Fedora)." >&2
+        OVERLAY=0
+    fi
+    if (( ! OVERLAY )); then
+        echo "WARNING: Floating overlay disabled. Install the missing dependencies and rerun asus-dialpad-setup." >&2
+    fi
+fi
+asus-dialpad-layout config-set socket_enabled "$OVERLAY" || exit 1
+
+systemctl --user daemon-reload 2>/dev/null
+if systemctl --user enable "$SERVICE"; then
+    echo "Driver service enabled: it starts with every graphical login."
+    (( RELOGIN )) || { systemctl --user restart "$SERVICE" && echo "Driver started."; }
+else
+    echo "WARNING: could not enable $SERVICE"
+fi
+if (( OVERLAY )); then
+    if systemctl --user enable "$OVERLAY_SERVICE"; then
+        echo "Floating overlay enabled."
+        (( RELOGIN )) || { systemctl --user restart "$OVERLAY_SERVICE" && echo "Floating overlay started."; }
+    else
+        echo "WARNING: could not enable $OVERLAY_SERVICE"
+    fi
+else
+    systemctl --user disable --now "$OVERLAY_SERVICE" >/dev/null 2>&1
+fi
+
+echo
+if (( RELOGIN )); then
+    echo "Done. Log out and back in to use the new groups."
+else
+    echo "Done."
+fi
+echo "Choose the layout of this laptop and the overlay's look in \"DialPad Layout Manager\"."

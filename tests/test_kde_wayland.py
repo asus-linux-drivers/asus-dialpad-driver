@@ -1,13 +1,14 @@
-"""KDE Plasma (Wayland) fixes, run on the actual daemon functions with mocks."""
+"""KDE Plasma (Wayland) and co-activator fixes, run on the actual daemon functions with mocks."""
 import ast
-import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
+
 from libevdev import EV_KEY, EV_REL
 
 source = Path(__file__).resolve().parents[1] / "dialpad.py"
-functions = {node.name: node for node in ast.parse(source.read_text()).body
+functions = {node.name: node for node in ast.parse(source.read_text(encoding="utf-8")).body
              if isinstance(node, ast.FunctionDef)}
 
 
@@ -17,76 +18,82 @@ def load(name, namespace):
 
 class VirtualDeviceTests(unittest.TestCase):
 
+    def setUp(self):
+        self.devices = []
+
+        def make_device():
+            device = Mock()
+            self.devices.append(device)
+            return device
+
+        self.namespace = dict(Device=make_device, touchpad_name="ASCF1A03:00 2808:0357 Touchpad",
+                              display=None, resolve_coactivators=Mock(return_value=frozenset()),
+                              sleep=Mock(), EV_REL=EV_REL, EV_KEY=EV_KEY)
+        load("prepare_virtual_device", self.namespace)
+
     def test_virtual_device_advertises_pointer_capabilities(self):
-        # without REL_X/REL_Y/BTN_LEFT udev tags the device ID_INPUT_KEY only and libinput drops REL_WHEEL
-        device = Mock()
-        namespace = dict(Device=Mock(return_value=device), touchpad_name="ASCF1A03:00 2808:0357 Touchpad",
-                         app_shortcuts={}, modifiers=set(), enabled_evdev_keys=[], log=Mock(),
-                         sleep=Mock(), sys=Mock(), isEvent=lambda k: hasattr(k, "type"),
-                         isEventList=lambda k: isinstance(k, list), EV_REL=EV_REL, EV_KEY=EV_KEY)
-        load("enable_key", namespace)
-        load("initialize_virtual_device", namespace)
-        namespace["initialize_virtual_device"]()
+        # Without REL_X/REL_Y/BTN_LEFT udev tags the device ID_INPUT_KEY only and libinput drops REL_WHEEL.
+        wheel = frozenset({EV_REL.REL_WHEEL, EV_REL.REL_WHEEL_HI_RES})
+        prepared = SimpleNamespace(settings={"coactivator_names": ()}, capabilities=wheel)
+        output, capabilities, _ = self.namespace["prepare_virtual_device"](prepared, {}, None)
 
-        enabled = [c.args[0] for c in device.enable.call_args_list]
-        for code in (EV_REL.REL_X, EV_REL.REL_Y, EV_KEY.BTN_LEFT):
-            self.assertIn(code, enabled)
+        device, = self.devices
+        enabled = {call.args[0] for call in device.enable.call_args_list}
+        self.assertLessEqual({EV_REL.REL_X, EV_REL.REL_Y, EV_KEY.BTN_LEFT, *wheel}, enabled)
         device.create_uinput_device.assert_called_once()
-
-
-class KdeActiveWindowTests(unittest.TestCase):
-
-    def namespace(self, **extra):
-        namespace = dict(log=Mock(), QDBUS="/usr/bin/qdbus6", subprocess=Mock(),
-                         kde_window_failure_count=0, kde_window_max_failure_count=1,
-                         qdbus_failure_count=0, qdbus_max_failure_count=1,
-                         kwin_tracker=None, kwin_tracker_failed=True,
-                         binary_from_pid=Mock(return_value="/usr/lib64/firefox/firefox"))
-        namespace.update(extra)
-        load("get_active_window_info_kde_wayland", namespace)
-        return namespace
-
-    def test_uses_kwin_tracker_when_available(self):
-        tracker = Mock()
-        tracker.get.return_value = (4242, "Some page - Mozilla Firefox")
-        namespace = self.namespace(kwin_tracker=tracker, kwin_tracker_failed=False)
-
-        binary, title = namespace["get_active_window_info_kde_wayland"]()
-
-        self.assertEqual(binary, "/usr/lib64/firefox/firefox")
-        self.assertEqual(title, "Some page - Mozilla Firefox")
-        namespace["binary_from_pid"].assert_called_once_with(4242)
-        namespace["subprocess"].check_output.assert_not_called()
-
-    def test_failed_qdbus_lookup_does_not_exhaust_touchpad_toggle_counter(self):
-        # Plasma 6: org.kde.KWin.activeWindow does not exist any more
-        namespace = self.namespace()
-        namespace["subprocess"].check_output.side_effect = subprocess.CalledProcessError(2, "qdbus6")
-
-        self.assertEqual(namespace["get_active_window_info_kde_wayland"](), (None, None))
-        self.assertEqual(namespace["kde_window_failure_count"], 1)
-        # qdbusSetTouchpadEnabled() (disabling the touchpad while using the DialPad) must keep working
-        self.assertEqual(namespace["qdbus_failure_count"], 0)
+        # The layout's own capabilities decide whether a later layout can reuse the device.
+        self.assertEqual(capabilities, wheel)
+        previous = SimpleNamespace(device=output, capabilities=capabilities)
+        prepared = SimpleNamespace(settings={"coactivator_names": ()}, capabilities=frozenset({EV_REL.REL_WHEEL}))
+        self.assertIs(self.namespace["prepare_virtual_device"](prepared, {}, previous)[0], output)
+        self.assertEqual(len(self.devices), 1)
 
 
 class MultifunctionTests(unittest.TestCase):
 
-    def test_unknown_value_has_no_icon_instead_of_key_error(self):
-        namespace = dict(get_current_value=Mock(return_value=""))
-        load("is_multifunction", namespace)
-        app_config = {
-            "Notifications": {
-                "value": "dconf read /io/elementary/notifications/do-not-disturb",
-                "icons": {"true": "on.svg", "false": "off.svg"},
-            },
-            "Scroll": {"icon": "scroll.svg"},
-        }
+    def ring_icons(self, value):
+        queries = []
+        namespace = dict(multi_app_mode_icons=["bell.svg", "scroll.svg"], METADATA_WAIT=0,
+                         get_current_value=Mock(return_value=value),
+                         runtime=SimpleNamespace(actions=SimpleNamespace(barrier=lambda: Mock()),
+                                                 request_metadata=queries.append))
+        load("request_ring_metadata", namespace)
+        snapshot = SimpleNamespace(
+            function_names=("Notifications", "Scroll"), function_titles=("Notifications", "Scroll"),
+            profile={"Notifications": {"value_query": "dconf read /io/elementary/notifications/do-not-disturb",
+                                       "icons": {"true": "on.svg", "false": "off.svg"}},
+                     "Scroll": {"icon": "scroll.svg"}})
+        namespace["request_ring_metadata"](snapshot)
+        query, = queries
+        return query()["icons"]
 
-        multi, titles, icons = namespace["is_multifunction"](app_config)
+    def test_unknown_value_keeps_the_default_icon(self):
+        # e.g. the dconf key exists only on elementary OS: the command prints nothing.
+        self.assertEqual(self.ring_icons(""), ["bell.svg", "scroll.svg"])
+        self.assertEqual(self.ring_icons("true"), ["on.svg", "scroll.svg"])
 
-        self.assertTrue(multi)
-        self.assertEqual(titles, ["Notifications", "Scroll"])
-        self.assertEqual(icons, [None, "scroll.svg"])
+
+class CoactivatorTests(unittest.TestCase):
+
+    SHIFT = frozenset({frozenset({EV_KEY.KEY_LEFTSHIFT, EV_KEY.KEY_RIGHTSHIFT})})
+
+    def setUp(self):
+        self.namespace = dict(display=None, keyboard="3", log=Mock(),
+                              pressed_keys=frozenset({EV_KEY.KEY_RIGHTSHIFT}))
+        load("are_modifier_keys_pressed", self.namespace)
+        load("listen_keyboard_events", self.namespace)
+
+    def test_no_activation_when_the_keyboard_cannot_be_read(self):
+        pressed = self.namespace["are_modifier_keys_pressed"]
+        self.assertTrue(pressed(self.SHIFT))
+        # Opening the keyboard fails (permissions): its last keys must not count any more.
+        self.namespace["open"] = Mock(side_effect=PermissionError("/dev/input/event3"))
+        self.namespace["listen_keyboard_events"]()
+        self.assertIsNone(self.namespace["keyboard"])
+        self.assertFalse(pressed(self.SHIFT))
+        self.namespace["log"].warning.assert_called_once()
+        # Without a configured co-activator the icon still works.
+        self.assertTrue(pressed(frozenset()))
 
 
 class LayoutTests(unittest.TestCase):

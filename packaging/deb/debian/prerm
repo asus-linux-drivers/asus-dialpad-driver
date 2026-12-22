@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = remove ]; then
+    echo "==> Users of the driver: run 'systemctl --user disable --now asus_dialpad_driver@\$USER asus_dialpad_driver_ui@\$USER' (configuration in ~/.config/asus-dialpad-driver stays)."
+fi
+
+#DEBHELPER#
+
+exit 0

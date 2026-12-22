@@ -1,0 +1,4 @@
+# Groups of the DialPad driver's udev rules (input already exists on systemd systems).
+g i2c -
+g uinput -
+g input -

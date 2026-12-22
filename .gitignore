@@ -2,3 +2,8 @@ __pycache__
 *~
 dialpad_dev
 /result
+# makepkg in packaging/arch
+/packaging/arch/src/
+/packaging/arch/pkg/
+/packaging/arch/asus-dialpad-driver/
+/packaging/arch/*.pkg.tar.*

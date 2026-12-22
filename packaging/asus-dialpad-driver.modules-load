@@ -1,0 +1,3 @@
+# Loaded at boot for the DialPad driver: virtual input devices and I2C access.
+uinput
+i2c-dev

@@ -1,5 +1,63 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Independent optional PySide6 Layout Manager for copying, editing, validating, saving, activating, renaming, deleting, and importing/exporting presets.
+- Ordered JSON layouts, a portable event catalog, strict validation, static Python-layout conversion, and an explicit trusted-Python compatibility path.
+- Application/function/action editors, searchable event selection, numeric and interactive geometry editing, a static function-ring preview, and a separate raw JSON draft.
+- `asus-dialpad-layout` CLI, per-configuration read-only runtime status, exact-revision activation acknowledgment, and durable last-successful layout recovery.
+- Optional standalone manager/desktop installation and Nix `layoutManagerSupport` / `layoutManager.enable` integration, without adding Qt to headless installations.
+- Searchable offline manager help with contextual question buttons and F1 navigation, including field semantics, runtime revision states, and command/Python trust boundaries.
+- English, Simplified Chinese, and Traditional Chinese manager/editor/help interfaces; system-language selection and a separate per-user preference applied on the next launch without disturbing drafts.
+- Manager additions ported from Turnpad: a library of ready functions and per-application packs, rules from installed applications, key capture and macro recording from the keyboards (read only, nothing is grabbed), an icon picker, group items and window-title contexts, AI-assisted editing that lists every shell command before import, a first-run setup wizard with this laptop's suggested layout, a skin editor with custom outlines and background pictures, guided calibration, and buttons to switch or reload the running driver.
+- Arch, Debian/Ubuntu and Fedora packages built from `packaging/` with one shared file list, per-user `asus-dialpad-setup`, udev rules, groups and kernel modules; the packaged services use the installer's names and `~/.config/asus-dialpad-driver`.
+- GitHub Actions CI: unit tests on Arch and Python 3.10, syntax checks, building, installing and removing every package, and the Nix package and flake evaluation.
+
+### Changed
+
+- A nonempty `[main] layout` overrides the positional startup default without requiring service-unit edits. The fallback argument is not persisted.
+- Configuration writers patch the latest INI file under a stable sidecar lock. Reinstallation preserves explicit selections, custom layouts, and recovery data.
+- Layout, window, and keymap changes are prepared and published by one runtime owner at complete no-contact input boundaries, including idle wakeup and multitouch resynchronization.
+- Uninstallation preserves configuration/layout/recovery data by default; deleting that data requires explicit `PURGE` confirmation. Changed launchers and unrelated files are retained.
+- Share one optional Qt renderer between the live floating overlay and the manager's non-executing tool-ring preview; expose preview navigation beside the named-function metadata editor.
+- Address manager/editor/help messages with stable dot-separated semantic keys backed by nested `en_US.json`, `zh_CN.json`, and `zh_TW.json` resources, replacing English-source lookups and the old flat catalogs.
+- User services, installed, packaged or from Nix, run with `NoNewPrivileges` and related hardening: commands of dial actions can never gain privileges through sudo, pkexec or other setuid helpers.
+
+### Fixed
+
+- Pin complete key press/release sequences to one output device; held gestures finish using their original snapshot before a new layout is applied.
+- Explicitly release retired, stale-candidate, and shutdown uinput devices instead of waiting for python-libevdev reference cycles to be collected; layout switching no longer leaves duplicate keyboards in the compositor.
+- Recognize typing-capable keyboards with unlisted names, including the H7606WP ITE device, while retaining known-keyboard priority and excluding uinput feedback.
+- Restrict GNOME input-source polling to matching desktop sessions; accept typed empty GVariant lists and avoid treating input-method engines as XKB layout names.
+- Use Arch Linux's `python-atspi` package name so dependency installation does not fail looking for `python-pyatspi`.
+- Keep function identities separate from display titles and numeric event values separate from shell display queries; command-only/control-only actions work without the floating overlay.
+- Reject stale prepared layouts and metadata results, report post-commit recovery-write failures without claiming rollback, and prevent concurrent activation/removal from leaving a deleted selection.
+- Preserve external edits and invalid JSON drafts in the manager; avoid accessing destroyed list items after saving a new draft during navigation.
+- Fall back to tool labels for missing or unreadable icons; wrap long labels with explicit overflow ellipses, and align icons and highlighted sectors clockwise from the top for non-quadrant slice counts.
+- Open event-value help, rather than executable display-query help, when F1 is pressed in a numeric relative-event field.
+- Select tool-ring highlight sectors by stable function index even for duplicate or empty titles; match the reserved `none` rule only after binary and window-title rules fail.
+- Reject translated placeholders with incompatible format specifications or conversions, falling back to English; clean project-owned service and privileged artifacts from partial installs even when `dialpad.py` is missing.
+- Ask the compositor for the focused window before AT-SPI: niri, Hyprland and sway are found from the service's Wayland display without inherited `NIRI_SOCKET`/`SWAYSOCK`/`HYPRLAND_INSTANCE_SIGNATURE`; Plasma 6 pushes activations through a KWin script. Programs replaced by an update still match their installed path.
+- Change touchpad send-events with the first method that works on the current desktop (gsettings only in GNOME); `synclient` no longer inverts the requested state and `xinput` runs once.
+- Follow one finger on the dial: palms and other contacts no longer steal or feed it, lifting the followed finger releases the gesture, and a touch that started outside the ring never turns the dial. Rotation adds hysteresis, debounce and speed-based acceleration of relative (scroll) events, ported from Turnpad.
+- Keep touches on the DialPad from moving the pointer on every desktop, including niri: while the DialPad is on, the driver grabs the touchpad and forwards only the touches that did not begin on the dial to a virtual copy of it. Send-events switching remains the fallback.
+- Layout schema version 2: groups of functions chosen from a list, macros (`steps` with keys, commands and waits), lists of alternative modifiers such as either Ctrl key, and window-title `contexts` that replace an application's profile. Version 1 layouts are unchanged.
+- Run commands and macros in order on an action thread, so a slow or long-running command no longer freezes the dial; values shown after an action wait for its commands.
+- Control the running driver through its status socket: `asus-dialpad-layout control toggle|enable|disable|reload|calibrate-start|calibrate-cancel`. Status now also reports `enabled`, `pointer_passthrough`, the applied dial geometry and the last calibration.
+- Guided calibration, ported from Turnpad: trace the printed ring and the centre button, the driver fits circles to the strokes, and `asus-dialpad-layout save-calibration` writes the measured geometry into a user layout and activates it.
+- Show the floating overlay as a gtk4-layer-shell surface on niri, Hyprland, sway and KDE Plasma: it never takes keyboard focus, so turning the DialPad on no longer steals focus from the focused window, and clicks pass through it. Other desktops keep the Qt window.
+- Draw the overlay with one Cairo renderer ported from Turnpad, with skins (`glass`, `midnight`, `frost`, `proart`, `classic`, or user skins in `<config_dir>/skins/`), a gauge for a confirmed function and a group's list beside the dial. New settings `skin`, `overlay_position` and `overlay_scale`.
+- Read every queued overlay datagram as one JSON object, so feedback longer than 1024 bytes or with nested data is no longer dropped.
+- Keep upstream's dropped-event recovery semantics in the runtime owner: a contact that was down while frames were lost is ignored until it lifts, so an interrupted gesture cannot run its release action.
+- Remove the hidraw udev rule under the name the installer creates, and treat it as an owned artifact during partial-install removal.
+- A configured co-activator accepts either the left or the right key of its modifier; on X11 it also accepts keys held on another keyboard, as before.
+- Add the `proartp16-3014` layout for ProArt P16 laptops with the `093A:3014` touchpad, whose printed ring sits about 4 mm from the `proartp16` circle; the packaged driver and the setup wizard now also prefer a layout named after the touchpad's product id, as the installer does.
+- Stopping the service (SIGTERM) runs the cleanup and exits with status 0, so systemd no longer marks a requested stop as a failure; other exits keep status 1 and restart the driver.
+- The KWin script sends the active window's pid as a string, so Plasma 6 delivers it whether it marshals the JavaScript number as an integer or a double.
+- Guided calibration needs the whole ring in one stroke, and the measured dial reaches past the traced path by the finger's wander (at most 30 touchpad units, about 1 mm on the ProArt P16), so touches on the ring's edge stay on the dial.
+
 ## 2.6.1 (12.12.2026)
 
 ### Fixed

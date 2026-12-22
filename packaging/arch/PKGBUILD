@@ -1,0 +1,54 @@
+# Maintainer: asus-linux-drivers <asus-linux-drivers@users.noreply.github.com>
+#
+# Builds the committed HEAD of the clone this PKGBUILD belongs to (uncommitted
+# changes are not part of it):
+#   cd packaging/arch && makepkg -si
+# then, as your user: asus-dialpad-setup
+# ASUS_DIALPAD_DRIVER_SOURCE selects another git repository or URL.
+
+pkgname=asus-dialpad-driver-git
+_pkgname=asus-dialpad-driver
+pkgver=2.6.0
+pkgrel=1
+pkgdesc="Linux driver for the DialPad of ASUS laptops: tool ring, per-application shortcuts, floating overlay and layout manager"
+arch=('any')
+url="https://github.com/asus-linux-drivers/asus-dialpad-driver"
+license=('GPL-2.0-only')
+depends=(
+    'python'
+    'python-libevdev'
+    'python-pyinotify'
+    'python-xkbcommon'
+    'python-gobject'
+    'i2c-tools'
+)
+optdepends=(
+    'python-cairo: floating overlay and layout manager'
+    'pyside6: layout manager and the Qt floating overlay'
+    'qt6-svg: SVG icons in the layout manager and the Qt floating overlay'
+    'gtk4-layer-shell: floating overlay without keyboard focus on KDE Plasma 6, Hyprland, sway and niri'
+    'librsvg: SVG icons in the layer-shell overlay'
+    'python-systemd: logging to the journal'
+    'python-pywayland: keyboard layout from the Wayland compositor'
+    'python-xlib: X11 sessions'
+    'python-xcffib: X11 sessions'
+    'xorg-xinput: switching the touchpad off on X11'
+)
+makedepends=('git')
+provides=("$_pkgname")
+conflicts=("$_pkgname")
+install="$_pkgname.install"
+source=("$_pkgname::git+${ASUS_DIALPAD_DRIVER_SOURCE:-file://${startdir%/packaging/arch}}")
+sha256sums=('SKIP')
+
+pkgver() {
+    cd "$_pkgname"
+    bash packaging/version.sh .
+}
+
+package() {
+    cd "$_pkgname"
+    # The file list is shared with the .deb and .rpm packages.
+    PYTHON=/usr/bin/python3 bash packaging/install-files.sh "$pkgdir"
+    install -Dm644 LICENSE.md "$pkgdir/usr/share/licenses/$pkgname/LICENSE.md"
+}

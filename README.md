@@ -351,10 +351,10 @@ Layouts below are named by laptop models, but the name is not important. What is
 **How to start DialPad without systemd service?**
 
 - install in standard way using `bash install.sh` and answer no to the question about using `systemd`
-- layout name is required as first argument and as second argument can be optionally passed path to directory where will be autocreated config `dialpad_dev` (default is `~/.config/asus-dialpad-driver`):
+- layout name can be optionally passed as first argument (when is missing or empty `""` then the layout is detected automatically by the laptop model and the touchpad) and as second argument can be optionally passed path to directory where will be autocreated config `dialpad_dev` (default is `~/.config/asus-dialpad-driver`):
 
 ```
-/usr/share/asus-dialpad-driver/.env/bin/python3 /usr/share/asus-dialpad-driver/dialpad.py <asusvivobook16x|proartp16|..>
+/usr/share/asus-dialpad-driver/.env/bin/python3 /usr/share/asus-dialpad-driver/dialpad.py [asusvivobook16x|proartp16|..]
 ```
 
 **How to install the driver when is used conda for managing multiple Python versions?**

@@ -175,12 +175,31 @@ dialpad: bool = False
 model = None
 if len(sys.argv) > 1:
     model = sys.argv[1]
+# When is layout not given or is given empty -> detect it
+layouts_dir = "layouts"
+available_layouts = sorted(
+    os.path.splitext(f)[0]
+    for f in os.listdir(layouts_dir)
+    if f.endswith(".py")
+)
+if not model:
+    try:
+        from layout_detection import detect_layout
+        model = detect_layout(os.path.dirname(os.path.realpath(__file__)))
+    except Exception:
+        log.exception("Automatic detection of DialPad layout failed.")
+    if not model:
+        log.error(
+            "DialPad layout could not be detected automatically. "
+            "Pass the layout name as the first argument. "
+            "Available layouts: %s",
+            ", ".join(available_layouts)
+        )
+        sys.exit(1)
+    log.info('Detected DialPad layout %s', model)
 try:
     model_layout = importlib.import_module('layouts.' + model)
 except:
-    layouts_dir = "layouts"
-    available_layouts = [os.path.splitext(f)[0] for f in os.listdir(layouts_dir) if f.endswith(".py")]
-
     log.error(
         f"DialPad layout *.py from dir '{layouts_dir}' is required as first argument. "
         f"Re-run install script or add missing first argument. "

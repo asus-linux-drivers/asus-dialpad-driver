@@ -57,6 +57,9 @@ python3Packages.buildPythonPackage {
     # Copy the driver script
     install -Dm755 dialpad.py $out/share/asus-dialpad-driver/dialpad.py
 
+    # Copy the layout detection and its tables
+    install -Dm644 -t $out/share/asus-dialpad-driver layout_detection.py laptop_dialpad_layouts laptop_touchpad_dialpad_layouts.csv
+
     # Copy layouts directory if it exists, and remove __pycache__ if present
     if [ -d layouts ]; then
       cp -r layouts $out/share/asus-dialpad-driver/

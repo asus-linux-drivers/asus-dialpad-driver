@@ -245,6 +245,8 @@ LOGS_INSTALL_LOG_FILE_PATH="$LOGS_DIR_PATH/$LOGS_INSTALL_LOG_FILE_NAME"
 
     sudo mkdir -p "$INSTALL_DIR_PATH/layouts"
     sudo install dialpad.py "$INSTALL_DIR_PATH"
+    # used for detection of the layout when is the driver started without it
+    sudo install -m 644 -t "$INSTALL_DIR_PATH" layout_detection.py laptop_dialpad_layouts laptop_touchpad_dialpad_layouts.csv
     sudo install -t "$INSTALL_DIR_PATH/layouts" layouts/*.py
     sudo chown -R $USER "$INSTALL_DIR_PATH"
 

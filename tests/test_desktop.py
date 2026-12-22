@@ -288,14 +288,14 @@ class KWinScriptTests(unittest.TestCase):
     def test_script_reports_pid_and_caption_and_dispatch_resolves_the_binary(self):
         text = kwin_script_text()
         self.assertIn("window.pid", text)
-        self.assertIn('"SetActiveWindow", pid, String(caption)', text)
+        self.assertIn('"SetActiveWindow", String(pid), String(caption)', text)
         windows = []
-        self.assertTrue(handle_desktop_call("SetActiveWindow", (os.getpid(), "Doc"), lambda *w: windows.append(w)))
-        self.assertTrue(handle_desktop_call("SetActiveWindow", (0, ""), lambda *w: windows.append(w)))
+        self.assertTrue(handle_desktop_call("SetActiveWindow", (str(os.getpid()), "Doc"), lambda *w: windows.append(w)))
+        self.assertTrue(handle_desktop_call("SetActiveWindow", ("0", ""), lambda *w: windows.append(w)))
         self.assertFalse(handle_desktop_call("Toggle", (), lambda *w: windows.append(w)))
         self.assertEqual(windows, [(SELF, "Doc"), (None, None)])
 
-    def test_kwin_signed_pid_payload_is_accepted_and_updates_the_window(self):
+    def test_kwin_string_payload_is_accepted_and_updates_the_window(self):
         try:
             from gi.repository import Gio, GLib
         except ImportError:
@@ -304,11 +304,13 @@ class KWinScriptTests(unittest.TestCase):
         node = Gio.DBusNodeInfo.new_for_xml(DESKTOP_INTROSPECTION)
         method = node.lookup_interface(DBUS_INTERFACE).lookup_method("SetActiveWindow")
         signature = "(" + "".join(arg.signature for arg in method.in_args) + ")"
-        for pid, caption, expected in ((os.getpid(), "Doc", (SELF, "Doc")),
-                                       (-1, "Unknown", (None, "Unknown")),
-                                       (0, "", (None, None))):
+        # What the script sends: String() of an int32 or of a double, never a bare number.
+        for pid, caption, expected in ((str(os.getpid()), "Doc", (SELF, "Doc")),
+                                       (f"{os.getpid()}.0", "Doc", (SELF, "Doc")),
+                                       ("-1", "Unknown", (None, "Unknown")),
+                                       ("0", "", (None, None))):
             with self.subTest(pid=pid):
-                params = GLib.Variant("(is)", (pid, caption))
+                params = GLib.Variant("(ss)", (pid, caption))
                 self.assertTrue(params.is_of_type(GLib.VariantType(signature)), signature)
                 update = mock.Mock()
                 self.assertTrue(handle_desktop_call(method.name, params.unpack(), update))

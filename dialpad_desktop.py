@@ -237,7 +237,9 @@ function send(window) {
         pid = window.pid || 0;
         caption = window.caption || "";
     }
-    callDBus(%(name)s, %(path)s, %(interface)s, "SetActiveWindow", pid, String(caption));
+    // callDBus marshals a JS number as int32 or as a double depending on its
+    // value, so the pid travels as a string with a fixed D-Bus type.
+    callDBus(%(name)s, %(path)s, %(interface)s, "SetActiveWindow", String(pid), String(caption));
 }
 function captionChanged() {
     send(current);
@@ -329,7 +331,7 @@ class KWinScript:
 DESKTOP_INTROSPECTION = f"""<node>
   <interface name="{DBUS_INTERFACE}">
     <method name="SetActiveWindow">
-      <arg type="i" name="pid" direction="in"/>
+      <arg type="s" name="pid" direction="in"/>
       <arg type="s" name="caption" direction="in"/>
     </method>
   </interface>
@@ -341,6 +343,10 @@ def handle_desktop_call(method: str, params: tuple, on_window) -> bool:
     if method != "SetActiveWindow":
         return False
     pid, caption = params
+    try:
+        pid = int(float(pid))
+    except ValueError:
+        pid = 0
     on_window(binary_from_pid(pid) if pid > 0 else None, caption or None)
     return True
 

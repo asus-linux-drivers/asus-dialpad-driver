@@ -5,7 +5,7 @@ if [ -z "$INSTALL_DIR_PATH" ]; then
     INSTALL_DIR_PATH="/usr/share/asus-dialpad-driver"
 fi
 if [ -z "$CONFIG_FILE_DIR_PATH" ]; then
-    CONFIG_FILE_DIR_PATH="$INSTALL_DIR_PATH"
+    CONFIG_FILE_DIR_PATH="${XDG_CONFIG_HOME:-$HOME/.config}/asus-dialpad-driver"
 fi
 if [ -z "$CONFIG_FILE_NAME" ]; then
     CONFIG_FILE_NAME="dialpad_dev"

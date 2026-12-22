@@ -20,7 +20,8 @@ dialpad_init_paths() {
     if [[ -z "$CONFIG_FILE_DIR_PATH" && -f "$metadata" ]]; then
         CONFIG_FILE_DIR_PATH=$("$PYTHON" -c 'import json, sys; print(json.load(open(sys.argv[1]))["config_dir"])' "$metadata") || return
     fi
-    CONFIG_FILE_DIR_PATH=${CONFIG_FILE_DIR_PATH:-$INSTALL_DIR_PATH}
+    # Recorded installations keep their directory; new ones use the user's XDG configuration.
+    CONFIG_FILE_DIR_PATH=${CONFIG_FILE_DIR_PATH:-${XDG_CONFIG_HOME:-$HOME/.config}/asus-dialpad-driver}
     CONFIG_FILE_DIR_PATH=$("$PYTHON" -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' "$CONFIG_FILE_DIR_PATH") || return
     CONFIG_FILE_NAME=${CONFIG_FILE_NAME:-dialpad_dev}
     if [[ "$CONFIG_FILE_NAME" != dialpad_dev ]]; then
@@ -280,8 +281,10 @@ if purge:
     for directory in {config, install}:
         remove(directory / 'layouts', preserve_config=False)
         remove(directory / '.layout-state', preserve_config=False)
-    for name in ('dialpad_dev', '.dialpad_dev.lock'):
-        remove(config / name, preserve_config=False)
+    # Older installations kept dialpad_dev in the installation directory.
+    for directory in {config, install}:
+        for name in ('dialpad_dev', '.dialpad_dev.lock'):
+            remove(directory / name, preserve_config=False)
     for name in ('bundled-layouts.json', '.installation.json'):
         remove(install / name, preserve_config=False)
     print('Removed the explicitly selected configuration, layouts and recovery data.')

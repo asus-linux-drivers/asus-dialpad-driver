@@ -27,7 +27,7 @@ class KeyboardLayoutTests(unittest.TestCase):
         self.snapshot = SimpleNamespace()
         self.namespace = {
             "display": None, "X11_LIBS_AVAILABLE": False, "xkb": xkb, "EV_KEY": EV_KEY,
-            "runtime": SimpleNamespace(current=self.snapshot), "pressed_keys": frozenset(),
+            "runtime": SimpleNamespace(current=self.snapshot), "pressed_keys": frozenset(), "keyboard": "3",
             "subprocess": subprocess, "log": logging.getLogger(__name__),
         }
         exec(DRIVER, self.namespace)

@@ -45,6 +45,8 @@ class UninstallTests(unittest.TestCase):
                     config / "layouts" / "custom.json": b"user layout bytes",
                     config / ".layout-state" / "last-successful.json": b"recovery bytes",
                     install / "layouts" / "proartp16.py": b"customized bundled layout",
+                    # Older installations kept the configuration in the installation directory.
+                    install / "dialpad_dev": b"[main]\nlayout = legacy\n",
                 }
                 unrelated = {install / "unrelated.txt": b"install user data",
                              config / "unrelated.txt": b"config user data",
@@ -68,6 +70,31 @@ class UninstallTests(unittest.TestCase):
                     self.assertFalse(path.exists(), str(path))
                 for path, data in unrelated.items():
                     self.assertEqual(path.read_bytes(), data)
+
+    def test_configuration_defaults_to_xdg_unless_the_installation_recorded_one(self):
+        install = self.root / "install"
+        install.mkdir()
+        home = self.root / "home"
+
+        def config_dir(**environment):
+            environment = {key: value for key, value in os.environ.items()
+                           if key not in ("CONFIG_FILE_DIR_PATH", "XDG_CONFIG_HOME")} | dict(
+                PYTHON=sys.executable, HOME=str(home), INSTALL_DIR_PATH=str(install)) | environment
+            result = subprocess.run(
+                ["bash", "-c", 'set -e; source "$1"; dialpad_init_paths; printf %s "$CONFIG_FILE_DIR_PATH"',
+                 "paths-test", str(ROOT / "install_common.sh")],
+                env=environment, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return result.stdout
+
+        self.assertEqual(config_dir(), str(home / ".config" / "asus-dialpad-driver"))
+        self.assertEqual(config_dir(XDG_CONFIG_HOME=str(self.root / "xdg")),
+                         str(self.root / "xdg" / "asus-dialpad-driver"))
+        # An existing installation keeps the directory it was installed with.
+        (install / ".installation.json").write_text(json.dumps({"config_dir": str(install)}))
+        self.assertEqual(config_dir(), str(install))
+        self.assertEqual(config_dir(CONFIG_FILE_DIR_PATH=str(self.root / "explicit")),
+                         str(self.root / "explicit"))
 
     def test_removal_only_deletes_unchanged_owned_launchers(self):
         install = self.root / "install"

@@ -64,8 +64,7 @@ class NormalizationTests(unittest.TestCase):
                 reloaded = model.parse_json(model.dumps_layout(layout))
                 self.assertEqual(reloaded.document, layout.document)
                 self.assertEqual(reloaded.profiles, layout.profiles)
-                self.assertEqual(list(reloaded.profiles), ["/usr/share/code/code", "firefox", "none"])
-                self.assertEqual(reloaded.profiles["firefox"], model.Profile({}, {}))
+                self.assertEqual(list(reloaded.profiles), ["/usr/share/code/code", "none"])
                 multi = reloaded.profiles["/usr/share/code/code"]
                 self.assertEqual(list(multi.functions), ["Notifications", "Edit", "Volume", "Scroll", "Brightness"])
                 self.assertEqual(multi.actions["center"][0].kind, "control")

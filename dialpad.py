@@ -19,7 +19,7 @@ except:
     pass
 
 from xkbcommon import xkb
-from libevdev import EV_ABS, EV_KEY, EV_SYN, Device, InputEvent, device
+from libevdev import EV_ABS, EV_KEY, EV_REL, EV_SYN, Device, InputEvent, device
 from pyinotify import (
     WatchManager, Notifier, ProcessEvent, IN_CLOSE_WRITE, IN_MOVED_TO,
     IN_MOVED_FROM, IN_CREATE, IN_DELETE, IN_DELETE_SELF, IN_MOVE_SELF, IN_IGNORED,
@@ -106,6 +106,11 @@ log = logging.getLogger('asus-dialpad-driver')
 if SYSTEMD_JOURNAL_AVAILABLE:
     log.addHandler(JournalHandler())
 
+# SIGTERM (systemctl stop, logout) raises SystemExit so the finally block
+# around the main loop runs cleanup(): the touchpad gets its events back and
+# the KWin script is unloaded.
+signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(0))
+
 xauth_in_tmp_dir = glob.glob('/tmp/xauth_*')
 if len(xauth_in_tmp_dir) > 0:
   latest_xauth_file = max(xauth_in_tmp_dir, key=os.path.getmtime)   
@@ -170,7 +175,17 @@ applied_enabled = None
 
 # Keep the positional interface. An argv fallback is never persisted as layout.
 model = sys.argv[1] if len(sys.argv) > 1 else None
-config_file_dir = os.path.abspath(sys.argv[2] if len(sys.argv) > 2 else ".")
+if len(sys.argv) > 2 and sys.argv[2]:
+    config_file_dir = os.path.abspath(sys.argv[2])
+else:
+    config_file_dir = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
+                                   "asus-dialpad-driver")
+# The configuration watcher needs an existing directory.
+try:
+    os.makedirs(config_file_dir, exist_ok=True)
+except OSError:
+    log.exception("Cannot create the configuration directory %s", config_file_dir)
+    sys.exit(1)
 install_dir = Path(__file__).resolve().parent
 trusted_python = "--trusted-python" in sys.argv[3:]
 runtime = None
@@ -617,7 +632,10 @@ def prepare_virtual_device(prepared, context, previous):
         return previous.device, previous.capabilities, coactivators
     candidate = Device()
     candidate.name = " ".join(touchpad_name.split()[:2]) + " DialPad"
-    for code in capabilities:
+    # Never emitted: without pointer axes and a button udev tags a device with
+    # only keys and REL_WHEEL as a keyboard, and libinput (KDE, GNOME) drops its
+    # scroll events.
+    for code in (*capabilities, EV_REL.REL_X, EV_REL.REL_Y, EV_KEY.BTN_LEFT):
         candidate.enable(code)
     output = candidate.create_uinput_device()
     # Preserve the existing compositor discovery delay, with the old device alive.
@@ -767,6 +785,9 @@ def are_modifier_keys_pressed(coactivators):
         # The X server sees the core keyboard, including keys held on other input devices.
         held = xkb_conn.core.QueryKeymap().reply().keys
         return all(any(held[code // 8] & (1 << (code % 8)) for code in keys) for keys in coactivators)
+    if keyboard is None:
+        log.warning("Co-activator keys cannot be detected because no keyboard is readable")
+        return False
     return all(not keys.isdisjoint(pressed_keys) for keys in coactivators)
 
 
@@ -1509,6 +1530,7 @@ def resolve_coactivators(names, context):
 
 
 def listen_keyboard_events():
+    global keyboard
     if keyboard is None:
         return
     try:
@@ -1536,6 +1558,8 @@ def listen_keyboard_events():
                     runtime.submit("pressed_keys", frozenset(keys))
     except Exception:
         log.exception("Keyboard listener failed")
+        # Its last pressed keys are stale: co-activators are unknown from now on.
+        keyboard = None
 
 
 def window_was_changed(binary, title=None):

@@ -62,7 +62,7 @@ LOGS_UNINSTALL_LOG_FILE_PATH="$LOGS_DIR_PATH/uninstall-$(date +%d-%m-%Y-%H-%M-%S
     echo "Configuration, layouts (including modified bundled layouts) and recovery are preserved by default."
     echo
     echo "Purge permanently deletes dialpad_dev, layouts/ and .layout-state/ in the configuration directory"
-    echo "and any retained layouts/recovery in the installation directory. Other files are not removed."
+    echo "and any retained configuration, layouts or recovery in the installation directory. Other files are not removed."
     read -r -p "Type PURGE to delete those user data, or press Enter to preserve them: " RESPONSE
     PURGE_USER_DATA=0
     [[ "$RESPONSE" == PURGE ]] && PURGE_USER_DATA=1

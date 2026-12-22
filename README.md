@@ -139,6 +139,8 @@ $ bash install.sh
 
 # ENV VARS (with the defaults)
 INSTALL_DIR_PATH="/usr/share/asus-dialpad-driver"
+CONFIG_FILE_DIR_PATH="$HOME/.config/asus-dialpad-driver"
+CONFIG_FILE_NAME="dialpad_dev"
 LOGS_DIR_PATH="/var/log/asus-dialpad-driver" # only for install and uninstall logs
 INSTALL_UDEV_DIR_PATH="/usr/lib/udev"
 ```
@@ -330,7 +332,7 @@ $ bash uninstall.sh
 
 # ENV VARS (with the defaults)
 INSTALL_DIR_PATH="/usr/share/asus-dialpad-driver"
-CONFIG_FILE_DIR_PATH="$INSTALL_DIR_PATH"
+CONFIG_FILE_DIR_PATH="$HOME/.config/asus-dialpad-driver"
 CONFIG_FILE_NAME="dialpad_dev"
 LOGS_DIR_PATH="/var/log/asus-dialpad-driver" # only for install and uninstall logs
 SERVICE_INSTALL_DIR_PATH="$HOME/.config/systemd/user"
@@ -379,7 +381,7 @@ bash install_layout_manager.sh
 
 Run installer scripts from this checkout as a normal user, not with `sudo bash`. The standalone manager installer needs Python venv support; it installs the shared model, catalogs, layouts, Qt dependencies, and both editor modules. The desktop entry starts the same launcher. `DIALPAD_BIN_DIR_PATH` and `DIALPAD_APPLICATIONS_DIR_PATH` override launcher/desktop destinations.
 
-For an existing driver, use **its actual configuration directory**, including a custom `CONFIG_FILE_DIR_PATH`. Ordinary installation defaults to `/usr/share/asus-dialpad-driver`; Nix uses the user's XDG config directory under `asus-dialpad-driver`. Multiple directories represent separate driver instances, not interchangeable fallback locations.
+For an existing driver, use **its actual configuration directory**, including a custom `CONFIG_FILE_DIR_PATH`. Ordinary installation, packages and Nix default to the user's XDG configuration directory, `~/.config/asus-dialpad-driver`; an installation that recorded its directory in `<install_dir>/.installation.json` keeps it, and `install.sh` moves an older `<install_dir>/dialpad_dev` there. Multiple directories represent separate driver instances, not interchangeable fallback locations.
 
 From a checkout:
 
@@ -641,7 +643,7 @@ Layouts below are named by laptop models, but the name is not important. What is
 **How to start DialPad without systemd service?**
 
 - install in standard way using `bash install.sh` and answer no to the question about using `systemd`
-- The first positional layout argument remains a fallback; nonempty `[main] layout` takes precedence. The second argument selects the configuration directory (default: current directory). The directory no longer requires a trailing slash.
+- The first positional layout argument remains a fallback; nonempty `[main] layout` takes precedence. The second argument selects the configuration directory (default: `~/.config/asus-dialpad-driver`, which is created when missing). The directory no longer requires a trailing slash.
 
 ```
 /usr/share/asus-dialpad-driver/.env/bin/python3 /usr/share/asus-dialpad-driver/dialpad.py <asusvivobook16x|proartp16|..>
@@ -749,7 +751,7 @@ top_right_icon_coactivator_key = Alt
 
 ### Configuration file
 
-Settings live in `<config_dir>/dialpad_dev` (`/usr/share/asus-dialpad-driver/dialpad_dev` for a default ordinary installation; the XDG configuration directory on Nix). Use `config-set` for concurrent-safe changes. Example:
+Settings live in `<config_dir>/dialpad_dev` (`~/.config/asus-dialpad-driver/dialpad_dev` by default). Use `config-set` for concurrent-safe changes. Example:
 
 ```
 [main]

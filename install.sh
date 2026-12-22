@@ -237,6 +237,17 @@ LOGS_INSTALL_LOG_FILE_PATH="$LOGS_DIR_PATH/$LOGS_INSTALL_LOG_FILE_NAME"
     install -m 644 -- dialpad.py dialpad_runtime.py dialpad_desktop.py dialpad_gesture.py \
         dialpad_passthrough.py "$INSTALL_DIR_PATH/" || exit 1
 
+    # previously was the config file located in the install directory
+    PREVIOUS_CONFIG_FILE_PATH="$INSTALL_DIR_PATH/$CONFIG_FILE_NAME"
+    if [[ -f "$PREVIOUS_CONFIG_FILE_PATH" && ! -e "$CONFIG_FILE_PATH" ]]; then
+        if ! mv "$PREVIOUS_CONFIG_FILE_PATH" "$CONFIG_FILE_PATH"; then
+            echo "$PREVIOUS_CONFIG_FILE_PATH cannot be moved to $CONFIG_FILE_PATH"
+            exit 1
+        fi
+        echo "Config file was moved from $PREVIOUS_CONFIG_FILE_PATH to $CONFIG_FILE_PATH"
+        echo
+    fi
+
     if [[ -f "$CONFIG_FILE_PATH" ]]; then
         echo "Preserving configuration: $CONFIG_FILE_PATH"
         source install_config_send_anonymous_report.sh

@@ -1822,4 +1822,6 @@ except Exception:
 finally:
     cleanup()
     log.info("Exiting")
-    sys.exit(1)
+# A stop request (SIGTERM) leaves above through SystemExit(0); anything that
+# gets here failed, and the service restarts on failure.
+sys.exit(1)

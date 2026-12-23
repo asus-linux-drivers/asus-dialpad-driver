@@ -13,7 +13,7 @@
 
 python3Packages.buildPythonPackage {
   pname = "asus-dialpad-driver";
-  version = "2.6.1";
+  version = "2.7.0";
 
   src =
     let fs = lib.fileset; in

@@ -1,0 +1,87 @@
+
+name: Unit tests
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unit-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unittest:
+    name: Python unit tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            gcc \
+            pkg-config \
+            python3-dev \
+            python3-pyatspi \
+            libcairo2-dev \
+            libcairo-gobject2 \
+            libglib2.0-dev \
+            libgirepository1.0-dev \
+            gir1.2-atspi-2.0 \
+            libatspi2.0-dev \
+            libxkbcommon-dev \
+            libwayland-dev \
+            wayland-protocols \
+            libxcb-render0-dev \
+            libxml2-dev \
+            libxml2-utils \
+            libevdev-dev \
+            libsystemd-dev
+
+      - name: Install Python dependencies
+        shell: bash
+        run: |
+          constraints=()
+
+          if ! pkg-config --exists girepository-2.0; then
+            constraints+=("PyGObject<3.52")
+          fi
+
+          if pkg-config --exists xkbcommon && \
+             ! pkg-config --atleast-version=1.5 xkbcommon; then
+            constraints+=("xkbcommon<1.1")
+          fi
+
+          pip_constraints=()
+
+          if [ ${#constraints[@]} -gt 0 ]; then
+            printf '%s\n' "${constraints[@]}" > constraints.txt
+            pip_constraints=(-c constraints.txt)
+          fi
+
+          python -m pip install --upgrade pip setuptools
+
+          python -m pip install \
+            "${pip_constraints[@]}" \
+            -r requirements.txt \
+            -r requirements.systemd.txt \
+            -r requirements.ui.txt \
+            -r requirements.wayland.txt \
+            -r requirements.x11.txt
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -p 'test_*.py' -v

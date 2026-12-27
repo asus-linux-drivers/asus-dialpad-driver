@@ -2159,8 +2159,20 @@ def get_keysym_name_associated_to_evdev_key_reflecting_current_layout():
 
     return keysym_name_associated_to_evdev_key_reflecting_current_layout
 
-def load_evdev_key_for_wayland(char, keyboard_state):
+
+
+def load_evdev_key_for_wayland(char, keyboard_state, visited=()):
     global gnome_current_layout_index
+
+    # Prevent infinite recursion when resolving cyclic modifier dependencies.
+    if char in visited:
+        logging.warning(
+            "Cyclic modifier dependency detected while resolving keysym '%s'",
+            char
+        )
+        return None
+
+    visited = visited + (char,)
 
     keysym = xkb.keysym_from_name(char)
 
@@ -2173,9 +2185,10 @@ def load_evdev_key_for_wayland(char, keyboard_state):
         for layout in range(key_layouts_count):
 
             num_levels = keymap.num_levels_for_key(keycode, layout)
-
             for level in range(num_levels):
-                mod_masks_for_level = keymap.key_get_mods_for_level(keycode, layout, level)
+                mod_masks_for_level = keymap.key_get_mods_for_level(
+                    keycode, layout, level
+                )
 
                 if len(mod_masks_for_level) < 1:
                     continue
@@ -2186,8 +2199,9 @@ def load_evdev_key_for_wayland(char, keyboard_state):
                     continue
 
                 for mod_mask_index in range(len(mod_masks_for_level)):
-
                     mod_evdev_keys = []
+                    modifiers_resolved = True
+
                     for mod_index in range(num_mods):
 
                         if (mod_masks_for_level[mod_mask_index] & (1 << mod_index) == 0):
@@ -2195,11 +2209,26 @@ def load_evdev_key_for_wayland(char, keyboard_state):
 
                         mod_name = keymap.mod_get_name(mod_index)
 
-                        mod_as_evdev_key = load_evdev_key_for_wayland(mod_name_to_specific_keysym_name(mod_name), keyboard_state)
-                        mod_evdev_keys.append(mod_as_evdev_key)
+                        mod_as_evdev_key = load_evdev_key_for_wayland(
+                            mod_name_to_specific_keysym_name(mod_name),
+                            keyboard_state,
+                            visited
+                        )
 
                         if not mod_as_evdev_key:
-                            continue
+                            logging.warning(
+                                "Could not resolve modifier '%s' for keysym '%s'; "
+                                "skipping this key combination",
+                                mod_name,
+                                char
+                            )
+                            modifiers_resolved = False
+                            break
+
+                        mod_evdev_keys.append(mod_as_evdev_key)
+
+                    if not modifiers_resolved:
+                        continue
 
                     if len(mod_evdev_keys) > 0:
                         key = mod_evdev_keys + [EV_KEY.codes[int(keycode - 8)]]
@@ -2221,10 +2250,10 @@ def load_evdev_key_for_wayland(char, keyboard_state):
                         )
 
                     enable_key(key)
-
                     if layout_is_active:
                         set_evdev_key_for_char(char, key)
                         return key
+
 
 def wl_load_keymap_state():
     global keyboard_state, keymap_loaded, coactivator_keys, udev
